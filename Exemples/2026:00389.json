@@ -1,0 +1,63 @@
+{
+    "id": ???,
+    "titre": "Arrêté n°2026/00389 portant composition des membres de la formation spécialisée du comité social d’administration de la préfecture et du SGCD du Val-de-Marne",
+    "numero": "2026/00389",
+    "source": "https://www.val-de-marne.gouv.fr/contenu/telechargement/26100/200162/file/RAA%20N°12%20du%2030%20JANVIER%202026.pdf",
+    "numeroRAA": "12",
+    "dateRAA": "2026-01-30",
+    "origineRAA": "recueil des actes administratifs de la préfecture du Val-de-Marne",
+    "pagedébut": 4,
+    "pagefin": 5,
+    "nombrepages": 2,
+    "type": "arrêté",
+    "dateArrete": "2026-01-28",
+    "auteur": "le préfet du Val-de-Marne",
+    "service": [
+	{"bureau": "Secrétariat Général Commun Départemental"},
+	{"bureau": "Service Départemental de l’Action Sociale"}
+    ],
+    "signataire": "Pour le préfet et par délégation Le secrétaire général Ludovic GUILLAUME",
+    "lieu": "Créteil",
+    "visas": [
+	{"vu": "Vu le code général de la fonction publique ;"},
+	{"vu": "Vu le décret n°2020-1427 du 20 novembre 2020 relatif aux comités sociaux d’administration dans les administrations et les établissements publics de l’État ;"},
+	{"vu": "Vu l’arrêté du 3 juin 2022 instituant des comités sociaux d’administration au sein du ministère de l’intérieur et des outre-mer ;"},
+	{"vu": "Vu l’arrêté du 6 octobre 2022 relatif aux modalités d’organisation du vote électronique par internet pour l’élection des représentants du personnel au sein des instances de représentation du ministère de l’intérieur et des outre-mer ;"},
+	{"vu": "Vu l’arrêté portant désignation des membres du comité social d’administration de la préfecture et du SGCD du Val-de-Marne ;"},
+	{"vu": "Vu le procès-verbal de dépouillement et de proclamation des résultats du 8 décembre 2022 ;"},
+	{"vu": "Vu les désignations communiquées par les organisations syndicales pour la composition de la formation spécialisée ;"},
+	{"vu": "Vu l’arrêté n°2025/04453 du 4 novembre 2025 portant composition des membres de la formation spécialisée du comité social d’administration de la préfecture et du SGCD du Val-de-Marne ;"},
+	{"vu": "Vu la proposition de la CFDT en date du 5 décembre 2025 portant cessation des fonctions de sa représentante du personnel titulaire au sein de la formation spécialisée ;"},
+	{"vu": "Vu la proposition du syndicat CFDT en date du 23 janvier 2026 portant nomination de sa nouvelle représentante titulaire au sein de la formation spécialisée;"}
+    ],
+    "sur": "la proposition du secrétaire général de la préfecture :",
+    "verbe": "arrête",
+    "considerant": [],
+    "dispositif": {
+	"articles": [
+	    {"article" : {"titre": "1er",
+			  "texte": "Sont désignés en qualité de représentants du personnel au sein de la formation spécialisée en matière de santé, de sécurité et de conditions de travail du comité social d’administration de la préfecture et du SGCD du Val-de-Marne :
+Membres titulaires Membres suppléants
+Au titre de SAPACMI
+Madame Charlotte LAULHE ------------------------
+Madame Marie-Angélique PADRE ------------------------
+Au titre de FO PRÉFECTURES ET DES SERVICES DU MINISTÈRE DE L’INTÉRIEUR
+Madame Florence BELBOL Madame Sylvie MONNIER
+Monsieur Firmin GOMEZ -----------------------
+Au titre de UATS-UNSA
+Madame Mounia KHAMLICHI ------------------------
+Madame Sophie MICHINEAU ------------------------
+Au titre de la CFDT
+Madame Gabrielle ALMODOVAR Madame Radia HADJAZ"
+			 }},
+	    {"article": {"titre": "2",
+			 "texte": "l’arrêté n°2025/00995 du 4 novembre 2025 portant composition des membres de la formation spécialisée du comité social d’administration de la préfecture et du SGCD du Val-de-Marne est abrogé."}},
+	    {"article": {"titre": "3",
+			 "texte": "Le secrétaire général de la préfecture est chargé de l'exécution du présent arrêté qui sera publié au recueil des actes administratifs de la préfecture."}}
+	]
+    },
+    "annexes" : [],
+    "autre" : [],
+    "logos": "URL_du_logo",
+    "voiesRecours": []
+}
