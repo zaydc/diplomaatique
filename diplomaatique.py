@@ -5,12 +5,14 @@ import argparse
 from extractors.metadata import extract_metadata
 from extractors.summary import extract_summary
 from extractors.title_page import extract_title_pages
+from extractors.content import extract_content
 
 def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name:str) -> None:
 
     meta = extract_metadata(text, attrap_metadata)
     summaries     = {d["numero"]: d for d in extract_summary(text)}
     title_pages   = {d["numero"]: d for d in extract_title_pages(text)}
+    content_data  = extract_content(text)
     # TODO : add other extractors
 
     ordered_nums = list(summaries) + [n for n in title_pages if n not in summaries]
@@ -22,6 +24,7 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name:s
             "metadata": meta,
             "summary": summaries.get(numero),
             "title_page": title_pages.get(numero),
+            "content": content_data,
         }
         file_name = f"{base_id}-{idx:02d}.json"
         out_path = out_dir / file_name
