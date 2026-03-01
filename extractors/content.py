@@ -1,18 +1,44 @@
 import re
 from typing import List, Dict, Optional
 
+def _normalize_lines(text: str) -> List[str]:
+    """Normalise les lignes : trim, supprime lignes vides, et enlève bruit OCR basique."""
+    out: List[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        
+        # Supprime numéros de page isolés (ex: "4")
+        if re.fullmatch(r"\d{1,3}", line):
+            continue
+        
+        # Supprime lignes de footer/header fréquentes
+        FOOTER_HINTS = (
+            "Recueil des actes administratifs",
+            "_Pref_",
+            "Préfecture",
+            
+        )
+        if any(hint in line for hint in FOOTER_HINTS):
+            continue
+        
+        out.append(line)
+    
+    return out
+
 def extract_visas(text: str) -> List[Dict[str, str]]:
     """
-    Extrait tous les visas (Vu) du texte.
-    Approche par parsing ligne par ligne pour plus de fiabilité.
+    Extrait tous les visas (Vu).
+    Version simple qui fonctionnait sur nos tests.
     """
     visas = []
-    lines = text.split('\n')
+    lines = _normalize_lines(text)
     
     for line in lines:
         line = line.strip()
         # Approche simple : chercher les lignes qui commencent par "Vu"
-        if line.startswith('Vu ') and ';' in line:
+        if re.match(r"^Vu\b", line, flags=re.IGNORECASE):
             visas.append({"vu": line})
     
     return visas
@@ -75,34 +101,35 @@ def extract_articles(text: str) -> List[Dict[str, str]]:
     current_article = None
     current_text = []
     
+    article_start_re = re.compile(r"^Article\s+(\d+|1er)\s*:?(.*)$", re.IGNORECASE)
+
     for line in lines:
         line = line.strip()
-        
-        # Chercher les débuts d'articles
-        if line.startswith('Article 1er') or line.startswith('Article 2') or line.startswith('Article 3') or line.startswith('Article 4') or line.startswith('Article 5') or line.startswith('Article 6'):
-            # Sauvegarder l'article précédent s'il y en a un
-            if current_article and current_text:
+        if not line:
+            continue
+
+        m = article_start_re.match(line)
+        if m:
+            if current_article is not None:
                 articles.append({
                     "article": {
                         "titre": current_article,
                         "texte": ' '.join(current_text).strip()
                     }
                 })
-            
-            # Nouvel article
-            if ':' in line:
-                current_article = line.split(':')[0].replace('Article ', '')
-                current_text = [line.split(':', 1)[1].strip()]
-            else:
-                current_article = line.replace('Article ', '')
-                current_text = []
-        
-        # Continuer à collecter le texte de l'article courant
-        elif current_article and line:
+
+            current_article = m.group(1).strip()
+            rest = m.group(2).strip()
+            if rest.startswith(":"):
+                rest = rest[1:].strip()
+            current_text = [rest] if rest else []
+            continue
+
+        if current_article is not None:
             current_text.append(line)
     
     # Ajouter le dernier article
-    if current_article and current_text:
+    if current_article is not None:
         articles.append({
             "article": {
                 "titre": current_article,
