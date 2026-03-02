@@ -5,7 +5,7 @@ import argparse
 from extractors.metadata import extract_metadata
 from extractors.summary import extract_summary
 from extractors.title_page import extract_title_pages
-from extractors.content import extract_content
+from extractors.visas_articles import extract_content
 from extractors.details import extract_details
 
 def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name:str) -> None:
@@ -21,17 +21,51 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name:s
 
     out_dir = Path(out_dir_name)
     for idx, numero in enumerate(ordered_nums, start=1):
-        doc = {
-            "metadata": meta,
-            "summary": summaries.get(numero),
-            "title_page": title_pages.get(numero),
-            "content": content_data,
-            "details": details_data,
+        sum_entry = summaries.get(numero)
+        title_entry = title_pages.get(numero)
+
+        # Champs calculés
+        pagefin = None
+        if sum_entry and sum_entry.get("nb_pages") and sum_entry.get("page_debut"):
+            pagefin = sum_entry["page_debut"] + sum_entry["nb_pages"] - 1
+
+        origineRAA = None
+        if meta.get("prefecture_name"):
+            origineRAA = f"recueil des actes administratifs de la préfecture du {meta['prefecture_name']}"
+
+        # Document aplati (format exemple)
+        doc_flat = {
+            "id": None,
+            "titre": sum_entry.get("titre") if sum_entry else None,
+            "numero": sum_entry.get("numero") if sum_entry else None,
+            "source": meta.get("source_pdf"),
+            "numeroRAA": meta.get("numero_raa"),
+            "dateRAA": meta.get("date_publication"),
+            "origineRAA": origineRAA,
+            "pagedébut": sum_entry.get("page_debut") if sum_entry else None,
+            "pagefin": pagefin,
+            "nombrepages": sum_entry.get("nb_pages") if sum_entry else None,
+            "type": details_data.get("type"),
+            "dateArrete": details_data.get("dateArrete"),
+            "auteur": details_data.get("auteur"),
+            "service": details_data.get("service", []),
+            "signataire": details_data.get("signataire"),
+            "lieu": details_data.get("lieu"),
+            "visas": content_data.get("visas", []),
+            "sur": content_data.get("sur"),
+            "verbe": content_data.get("verbe"),
+            "considerant": content_data.get("considerant", []),
+            "dispositif": content_data.get("dispositif", {}),
+            "annexes": [],
+            "autre": [],
+            "logos": None,
+            "voiesRecours": []
         }
+
         file_name = f"{base_id}-{idx:02d}.json"
         out_path = out_dir / file_name
         with out_path.open("w", encoding="utf-8") as fp:
-            json.dump(doc, fp, ensure_ascii=False, indent=2)
+            json.dump(doc_flat, fp, ensure_ascii=False, indent=2)
 
         print(f"done {out_path}")
 
