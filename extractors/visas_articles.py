@@ -3,23 +3,29 @@ from typing import List, Dict, Optional
 
 
 def _normalize_lines(text: str) -> List[str]:
-    """Normalise les lignes : trim, supprime lignes vides, et enlève bruit OCR basique."""
+    """
+    Normalise les lignes du texte avant analyse.
+    
+    Supprime les éléments parasites pour optimiser l'extraction :
+    - lignes vides,
+    - numéros de page isolés (ex: "4"),
+    - en-têtes/pieds de page standards des RAA.
+    """
     out: List[str] = []
     for raw in text.splitlines():
         line = raw.strip()
         if not line:
             continue
 
-        # Supprime numéros de page isolés (ex: "4")
+        # Suppression des numéros de page isolés (ex: "4")
         if re.fullmatch(r"\d{1,3}", line):
             continue
 
-        # Supprime lignes de footer/header fréquentes
+        # Suppression des en-têtes/pieds de page fréquents
         FOOTER_HINTS = (
             "Recueil des actes administratifs",
             "_Pref_",
             "Préfecture",
-
         )
         if any(hint in line for hint in FOOTER_HINTS):
             continue
@@ -31,140 +37,219 @@ def _normalize_lines(text: str) -> List[str]:
 
 def extract_visas(text: str) -> List[Dict[str, str]]:
     """
-    Extrait tous les visas (Vu).
-    Version simple qui fonctionnait sur nos tests.
+    Extrait tous les visas ("Vu ...") présents dans l'arrêté.
     """
-    visas = []
+    visas: List[Dict[str, str]] = []
+    
+    # CORRECTION 1 : Séparer les visas collés horizontalement par l'OCR
+    # On ajoute un saut de ligne devant chaque "Vu" précédé d'un point-virgule
+    text = re.sub(r"([;])\s*(Vu\b)", r"\1\n\2", text, flags=re.IGNORECASE)
+    
     lines = _normalize_lines(text)
+    current_visa: Optional[str] = None
+
+    visa_start_pattern = re.compile(r"^\W*vu\b", re.IGNORECASE)
+    visa_stop_pattern = re.compile(r"^\W*(sur\b|arr[êe]te\b|d[ée]cide\b|article\s+\d+|article\s+1er)", re.IGNORECASE)
 
     for line in lines:
-        line = line.strip()
-        # Approche simple : chercher les lignes qui commencent par "Vu"
-        if re.match(r"^Vu\b", line, flags=re.IGNORECASE):
-            visas.append({"vu": line})
+        line_clean = line.strip()
+        if not line_clean:
+            continue
+
+        if visa_start_pattern.match(line_clean):
+            # Nouveau visa : on sauvegarde le précédent s'il contient des infos
+            # CORRECTION 2 : On ignore les visas qui ne contiennent que le mot "Vu" (len <= 3)
+            if current_visa is not None and len(current_visa.strip()) > 3:
+                visas.append({"vu": current_visa.strip()})
+            current_visa = line_clean
+            
+        elif current_visa is not None:
+            if visa_stop_pattern.match(line_clean):
+                if len(current_visa.strip()) > 3:
+                    visas.append({"vu": current_visa.strip()})
+                current_visa = None
+            else:
+                # Ajout de la ligne au visa en cours (permet de recoller le texte aux "Vu" isolés)
+                current_visa += " " + line_clean
+        else:
+            match = re.search(r"\bVu\b", line_clean, re.IGNORECASE)
+            if match:
+                current_visa = line_clean[match.start() :].strip()
+
+    # Ajout du tout dernier visa s'il existe et est valide
+    if current_visa is not None and len(current_visa.strip()) > 3:
+        visas.append({"vu": current_visa.strip()})
 
     return visas
 
-
 def extract_sur(text: str) -> Optional[str]:
     """
-    Extrait la section "Sur" de l'arrêté.
-    Gère les formats avec et sans deux-points.
-    """
-    lines = text.split('\n')
+    Extrait la phrase introductive "Sur ...".
 
-    for i, line in enumerate(lines):
-        if line.strip().startswith('Sur '):
-            # Prendre la ligne après "Sur"
-            sur_line = line.strip()
-            # Enlever "Sur " du début
-            sur_line = sur_line[4:].strip()
-            # Couper si c'est trop long ou s'il y a le verbe
-            if 'arrête' in sur_line:
-                sur_line = sur_line.split('arrête')[0].strip()
-            return sur_line.rstrip(':;')
+    Cette phrase établit la transition entre les visas et le verbe principal.
+    Conserve uniquement le contenu après "Sur" et avant le verbe d'action.
+    """
+    lines = text.split("\n")
+
+    for line in lines:
+        line_clean = line.strip()
+        # .lower() permet de capturer "SUR " ou "Sur "
+        if line_clean.lower().startswith("sur "):
+            sur_line = line_clean[4:].strip()
+            # Troncature si le verbe apparaît sur la même ligne
+            sur_line = re.split(r"(?i)arr[êe]te|d[ée]cide", sur_line)[0].strip()
+            return sur_line.rstrip(":;")
 
     return None
 
 
 def extract_verbe(text: str) -> Optional[str]:
     """
-    Extrait le verbe principal de l'arrêté.
-    """
-    verbes = ["arrête", "décide", "ordonne", "autorise", "constate", "nomme"]
+    Extrait le verbe principal de l'arrêté (Arrête, Décide, Ordonne...).
 
-    for verbe in verbes:
-        pattern = re.compile(rf'\b{verbe}\b', re.IGNORECASE)
-        if pattern.search(text):
-            return verbe
+    Gère les variations OCR (sans accents) et normalise la sortie
+    avec majuscule initiale et accents corrects.
+    """
+    # Dictionnaire des variantes OCR et leur forme normalisée
+    verbes_regex = {
+        r"arr[êe]te": "Arrête",
+        r"d[é|e]cide": "Décide",
+        r"ordonne": "Ordonne",
+        r"autorise": "Autorise",
+        r"constate": "Constate",
+        r"nomme": "Nomme",
+        r"approuve": "Approuve",
+    }
+
+    for pattern, verbe_propre in verbes_regex.items():
+        if re.search(rf"\b{pattern}\b", text, re.IGNORECASE):
+            return verbe_propre
 
     return None
 
 
 def extract_considerant(text: str) -> List[str]:
     """
-    Extrait les considérants de l'arrêté.
+    Extrait la liste des "Considérant ..." d'un arrêté.
+
+    Capture le texte suivant "Considérant" jusqu'au prochain point ou point-virgule,
+    puis nettoie les retours à la ligne pour former une phrase continue.
     """
-    considerants = []
-    # Pattern pour "Considérant" jusqu'au prochain point
-    considerant_pattern = re.compile(r'Considérant\s+:?\s*([^\.]+)\.', re.IGNORECASE)
+    considerants: List[str] = []
+    # Accepte "Considérant" ou "CONSIDERANT" (avec ou sans accent)
+    # Capture jusqu'au prochain point (.) OU point-virgule (;)
+    considerant_pattern = re.compile(r"Consid[eéèê]rant\s*:?\s*([^;\.]+)", re.IGNORECASE)
 
     for match in considerant_pattern.finditer(text):
         considerant_text = match.group(1).strip()
-        considerants.append(considerant_text)
+        # Nettoyage des retours à la ligne OCR pour une phrase propre
+        considerant_text = re.sub(r"\s+", " ", considerant_text)
+
+        if considerant_text:
+            considerants.append(considerant_text)
 
     return considerants
 
 
 def extract_articles(text: str) -> List[Dict[str, str]]:
     """
-    Extrait les articles du dispositif.
-    Parsing séquentiel pour gérer les articles multi-lignes.
+    Extrait les articles (dispositif) d'un arrêté.
+
+    Robuste aux collages OCR typiques :
+        "ARRÊTEArticle 1:" / "Article1:" / "ARTICLE 1 :"
+    Gère également les variantes "1er".
     """
-    articles = []
-    lines = text.split('\n')
+    # 1) Normalisation OCR : séparation 'ARRÊTE/ARRETE' collé à 'Article'
+    #    On insere un saut de ligne entre 'ARRÊTE' et 'Article' pour bien separer les tokens.
+    text = re.sub(r"(ARR[ÊE]TE)\s*(Article)\b", r"\1\n\2", text, flags=re.IGNORECASE)
 
-    current_article = None
-    current_text = []
+    # 2) Normalisation : 'Article1' -> 'Article 1'
+    #    On ajoute un espace entre 'Article' et le numero si l'OCR les a colles.
+    text = re.sub(r"\b(Article)\s*(\d+|1er)\b", r"\1 \2", text, flags=re.IGNORECASE)
 
-    article_start_re = re.compile(r"^Article\s+(\d+|1er)\s*:?(.*)$", re.IGNORECASE)
+    # 3) Standardisation des deux-points
+    #    On standardise les deux-points pour avoir un format coherent.
+    text = re.sub(r"\bArticle\s+(1er|\d+)\s*:\s*", r"Article \1 : ", text, flags=re.IGNORECASE)
 
-    for line in lines:
-        line = line.strip()
-        if not line:
-            continue
+    # Nettoyage des lignes vides et espacement
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
 
-        m = article_start_re.match(line)
-        if m:
-            if current_article is not None:
-                articles.append({
+    # Regex de détection de début d'article
+    # Accepte : 'ARRÊTE Article 1 :', 'Article 1 :', 'ARRETEArticle 1', etc.
+    start_re = re.compile(
+        r"^(?:ARR\s*Ê\s*TE|ARRÊTE|ARRETE)?\s*Article\s+(1er|\d+)\s*(?::|-)?\s*(.*)$",
+        re.IGNORECASE,
+    )
+
+    articles: List[Dict[str, str]] = []
+    current_num: Optional[str] = None
+    current_txt: List[str] = []
+
+    # Fonction interne de finalisation d'article
+    def flush() -> None:
+        nonlocal current_num, current_txt
+        if current_num is not None:
+            articles.append(
+                {
                     "article": {
-                        "titre": current_article,
-                        "texte": ' '.join(current_text).strip()
+                        "titre": str(current_num),
+                        "texte": " ".join(current_txt).strip(),
                     }
-                })
+                }
+            )
+        current_num = None
+        current_txt = []
 
-            current_article = m.group(1).strip()
-            rest = m.group(2).strip()
-            if rest.startswith(":"):
-                rest = rest[1:].strip()
-            current_text = [rest] if rest else []
+    # Parcours séquentiel du texte normalisé
+    for line in lines:
+        m = start_re.match(line)
+        if m:
+            # Détection nouvel article -> sauvegarde de l'ancien
+            flush()
+            current_num = m.group(1)  # numéro de l'article
+            first = m.group(2).strip()  # reste de la ligne après le ':'
+            if first:
+                current_txt.append(first)
             continue
 
-        if current_article is not None:
-            current_text.append(line)
+        # Accumulation des lignes si dans un article
+        if current_num is not None:
+            current_txt.append(line)
 
-    # Ajouter le dernier article
-    if current_article is not None:
-        articles.append({
-            "article": {
-                "titre": current_article,
-                "texte": ' '.join(current_text).strip()
-            }
-        })
-
+    # Finalisation du dernier article
+    flush()
     return articles
 
 
 def extract_dispositif(text: str) -> Dict[str, List]:
     """
-    Extrait le dispositif complet avec tous les articles.
+    Construit la structure complète du dispositif.
+
+    Pour l'instant contient uniquement la liste des articles,
+    mais extensible pour d'autres éléments si nécessaire.
     """
     articles = extract_articles(text)
 
     return {
-        "articles": articles
+        "articles": articles,
     }
 
 
 def extract_content(text: str) -> Dict[str, any]:
     """
-    Extrait tout le contenu juridique (visas, sur, considérant, dispositif).
+    Point d'entrée principal pour l'analyse juridique d'un arrêté.
+
+    Agrège l'ensemble des éléments structurés :
+    - visas,
+    - phrase "Sur...",
+    - verbe principal (Arrête, Décide, etc.),
+    - considérants,
+    - dispositif (articles).
     """
     return {
         "visas": extract_visas(text),
         "sur": extract_sur(text),
         "verbe": extract_verbe(text),
         "considerant": extract_considerant(text),
-        "dispositif": extract_dispositif(text)
+        "dispositif": extract_dispositif(text),
     }
