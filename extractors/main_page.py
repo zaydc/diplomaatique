@@ -2,10 +2,6 @@ import re
 
 from typing import List, Dict, Optional, Any
 
-
-
-
-
 def _header_block(text: str) -> str:
 
     """
