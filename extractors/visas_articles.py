@@ -132,21 +132,39 @@ def extract_considerant(text: str) -> List[str]:
     """
     Extrait la liste des "Considérant ..." d'un arrêté.
 
-    Capture le texte suivant "Considérant" jusqu'au prochain point ou point-virgule,
-    puis nettoie les retours à la ligne pour former une phrase continue.
+    Capture le texte suivant "Considérant" jusqu'au prochain point-virgule final,
+    en gérant les points-virgules internes et les retours à la ligne OCR.
     """
     considerants: List[str] = []
+    
+    # Normalisation du texte : séparer les considérants collés aux visas
+    text = re.sub(r"(Vu[^;]*;)\s*(Consid[eéèê]rant)", r"\1\n\2", text, flags=re.IGNORECASE)
+    
+    # Pattern amélioré : capture jusqu'au point-virgule final (suivi de fin de ligne ou autre structure)
     # Accepte "Considérant" ou "CONSIDERANT" (avec ou sans accent)
-    # Capture jusqu'au prochain point (.) OU point-virgule (;)
-    considerant_pattern = re.compile(r"Consid[eéèê]rant\s*:?\s*([^;\.]+)", re.IGNORECASE)
+    considerant_pattern = re.compile(
+        r"Consid[eéèê]rant\s*:?\s*(.+?)(?=;\s*(?:Sur\s+|ARR[ÊE]TE|Article\s+|$))", 
+        re.IGNORECASE | re.DOTALL
+    )
 
     for match in considerant_pattern.finditer(text):
         considerant_text = match.group(1).strip()
         # Nettoyage des retours à la ligne OCR pour une phrase propre
         considerant_text = re.sub(r"\s+", " ", considerant_text)
+        # Suppression du point-virgule final s'il reste
+        considerant_text = considerant_text.rstrip(";")
 
-        if considerant_text:
+        if considerant_text and len(considerant_text) > 3:  # Éviter les considérants trop courts
             considerants.append(considerant_text)
+
+    # Si aucun considérant trouvé avec le pattern complexe, essayer un pattern plus simple
+    if not considerants:
+        simple_pattern = re.compile(r"Consid[eéèê]rant\s*:?\s*([^;\n]+(?:;[^;\n]*)*)", re.IGNORECASE)
+        for match in simple_pattern.finditer(text):
+            considerant_text = match.group(1).strip()
+            considerant_text = re.sub(r"\s+", " ", considerant_text).rstrip(";")
+            if considerant_text and len(considerant_text) > 3:
+                considerants.append(considerant_text)
 
     return considerants
 
