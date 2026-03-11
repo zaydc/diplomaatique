@@ -80,8 +80,6 @@ def extract_type(text: str) -> Optional[str]:
 
     text_lower = text.lower()
 
-
-
     for type_arr in types_arrêtes:
 
         if type_arr in text_lower:
@@ -109,12 +107,9 @@ def extract_type(text: str) -> Optional[str]:
 
 
 def extract_date_arrete(text: str) -> Optional[str]:
-
     """
 
     Extrait la date de l'arrete au format ISO AAAA-MM-JJ.
-
-
 
     On essaie plusieurs patterns classiques comme :
 
@@ -126,19 +121,24 @@ def extract_date_arrete(text: str) -> Optional[str]:
 
     """
 
-    # Pattern pour "Fait à Bourg en Bresse, le 02 avril 2025"
-
     date_pattern1 = re.compile(r"Fait à [^.]+, le (\d{1,2})\s+(\w+)\s+(\d{4})", re.IGNORECASE)
-
-    # Pattern pour date simple "02/04/2025" ou "2 avril 2025"
-
     date_pattern2 = re.compile(r"(\d{1,2})[/\s](\w+)[/\s](\d{4})", re.IGNORECASE)
-
-    # Pattern pour "le 02 avril 2025"
-
     date_pattern3 = re.compile(r"le\s+(\d{1,2})\s+(\w+)\s+(\d{4})", re.IGNORECASE)
 
-
+    mois_map = {
+        "janvier": "01",
+        "février": "02",
+        "mars": "03",
+        "avril": "04",
+        "mai": "05",
+        "juin": "06",
+        "juillet": "07",
+        "août": "08",
+        "septembre": "09",
+        "octobre": "10",
+        "novembre": "11",
+        "décembre": "12",
+    }
 
     for pattern in [date_pattern1, date_pattern2, date_pattern3]:
 
@@ -148,58 +148,20 @@ def extract_date_arrete(text: str) -> Optional[str]:
 
             jour, mois, annee = match.groups()
 
-            # Mapping des mois en francais vers un numero sur 2 chiffres
-
-            mois_map = {
-
-                "janvier": "01",
-
-                "février": "02",
-
-                "mars": "03",
-
-                "avril": "04",
-
-                "mai": "05",
-
-                "juin": "06",
-
-                "juillet": "07",
-
-                "août": "08",
-
-                "septembre": "09",
-
-                "octobre": "10",
-
-                "novembre": "11",
-
-                "décembre": "12",
-
-            }
-
-
-
-            # Si le mois est en lettres on le convertit, sinon on suppose que c'est deja un nombre
-
             if mois.lower() in mois_map:
-
                 mois_num = mois_map[mois.lower()]
 
-            else:
-
+            elif mois.isdigit():
                 mois_num = mois.zfill(2)
 
-
+            else:
+                continue
 
             jour_num = jour.zfill(2)
 
             return f"{annee}-{mois_num}-{jour_num}"
 
-
-
     return None
-
 
 
 
@@ -248,8 +210,6 @@ def extract_auteur(text: str) -> Optional[str]:
 
     header = text[:2000]
 
-
-
     for pattern in auteur_patterns:
 
         match = re.search(pattern, header, re.IGNORECASE)
@@ -258,11 +218,7 @@ def extract_auteur(text: str) -> Optional[str]:
 
             return match.group(1).strip()
 
-
-
     return None
-
-
 
 
 
@@ -281,7 +237,6 @@ def extract_service(text: str) -> List[Dict[str, str]]:
     """
 
     services: List[Dict[str, str]] = []
-
 
 
     # On se limite au bloc d'entete, qui est cense contenir la liste des services
@@ -318,11 +273,14 @@ def extract_service(text: str) -> List[Dict[str, str]]:
 
             service_name = match.strip()
 
-            # On filtre les morceaux trop courts ou visiblement bruités
+            # nettoyage OCR
+            service_name = re.sub(r"\s{2,}", " ", service_name)
+            service_name = re.sub(r"([A-Z])([A-Z][a-z])", r"\1 \2", service_name)
 
-            if len(service_name) < 6:
-
+            # limiter taille pour éviter les blocs OCR collés
+            if len(service_name) > 120:
                 continue
+
 
             if re.search(r"\b(article|arr[êe]te|vu|consid[ée]rant)\b", service_name, re.IGNORECASE):
 
@@ -370,95 +328,30 @@ def extract_service(text: str) -> List[Dict[str, str]]:
 
 
 
-
-
 def extract_signataire(text: str) -> Optional[str]:
 
-    """
-
-    Extrait le signataire de l'arrete (la personne qui signe).
-
-
-
-    On essaie plusieurs patterns : "SIGNE", "Pour le prefet...", "Le maire", etc.
-
-    et on prend la premiere reponse qui semble raisonnable.
-
-    """
-
-    signed = re.search(
-
-        r"\bSIGNE\s+([A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ][A-Za-zÀ-ÖØ-öø-ÿ'\-]+\s+[A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ][A-Za-zÀ-ÖØ-öø-ÿ'\-]+)\b",
-
-        text,
-
+    # chercher "Signé : Nom Prénom"
+    m = re.search(
+        r"Sign[eé]\s+([A-ZÀ-Ÿ][A-Za-zÀ-ÿ\-]+\s+[A-ZÀ-Ÿ][A-Za-zÀ-ÿ\-]+)",
+        text
     )
 
-    if signed:
+    if m:
+        return m.group(1).title()
 
-        return signed.group(1).strip()
+    # regarder la fin du document
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    tail = lines[-40:]
 
+    for i, line in enumerate(tail):
 
+        # le cas où NOM PRENOM en majuscules
+        if re.fullmatch(r"[A-ZÀ-Ÿ\- ]{6,40}", line):
 
-    signataire_pattern = re.compile(
-
-        r"Pour\s+le\s+pr\u00e9f[e\u00e9]t\s+et\s+par\s+d\u00e9l\u00e9gation\s+([^\n]+)", re.IGNORECASE
-
-    )
-
-    match = signataire_pattern.search(text)
-
-    if match:
-
-        return match.group(1).strip()
-
-
-
-    m2 = re.search(
-
-        r"\b(Le|La)\s+(pr\u00e9fet|pr\u00e9f\u00e8te)\b[^\n]*\n(?:Pour\s+le\s+(?:pr\u00e9fet|pr\u00e9f\u00e8te)[^\n]*\n)?([^\n]{3,80})",
-
-        text,
-
-        re.IGNORECASE,
-
-    )
-
-    if m2:
-
-        cand = m2.group(3).strip()
-
-        if not re.search(r"\b(article|maire|charg\u00e9s\b)", cand, re.IGNORECASE):
-
-            return cand
-
-
-
-    signataire_pattern2 = re.compile(r"(le\s+maire[^,\n]*)", re.IGNORECASE)
-
-    match = signataire_pattern2.search(text)
-
-    if match:
-
-        return match.group(1).strip()
-
-
-
-    # Dernier recours : on essaie de trouver simplement un "Nom Prenom" un peu isole
-
-    signataire_pattern3 = re.compile(r"([A-Z][a-z]+\s+[A-Z][a-z]+)", re.IGNORECASE)
-
-    match = signataire_pattern3.search(text)
-
-    if match:
-
-        return match.group(1).strip()
-
-
+            if not re.search(r"(ARTICLE|VU|CONSID|ARRÊTE)", line):
+                return line.title()
 
     return None
-
-
 
 
 
@@ -575,7 +468,7 @@ def extract_details(text: str, prefecture_id: Optional[str] = None, prefecture_n
 
         "lieu": extract_lieu(text),
 
-        "logo_url": "null",
+        "logo_url": None,
 
     }
 
