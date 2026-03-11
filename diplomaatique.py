@@ -7,8 +7,8 @@ from extractors.metadata import extract_metadata
 from extractors.summary import extract_summary
 from extractors.title_page import extract_title_pages
 from extractors.visas_articles import extract_content
-from extractors.main_page import extract_details
 from extractors.main_page import extract_details, extract_annexes
+from extractors.actes import extract_actes
 
 def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: str) -> None:
     """
@@ -29,51 +29,31 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: 
 
     # Sommaire : pour chaque numéro d'acte : titre, nb pages, page début, etc.
     summaries = {d["numero"]: d for d in extract_summary(text)}
+    summary_nums = list(summaries.keys())
 
     # Pages de titre : titres d'arrêtés non détectés dans le sommaire
     title_pages = {d["numero"]: d for d in extract_title_pages(text)}
 
-    # Construction de la liste ordonnée des numéros d'arrêtés
-    # depuis le sommaire + ajouts des pages de titre uniquement
-    ordered_nums = list(summaries) + [n for n in title_pages if n not in summaries]
+    # Extraction des actes : blocs de texte correspondant à chaque arrêté
+    actes = extract_actes(text)
 
-    # --- DÉCOUPAGE DU TEXTE EN BLOCS PAR ARRÊTÉ ---
-    # Repérage des positions de chaque numéro dans le texte global,
-    # puis découpage en "tranches" consécutives.
-    act_positions = []
-    for num in ordered_nums:
-        # Recherche de toutes les occurrences du numéro dans le texte global
-        matches = list(re.finditer(re.escape(num), text))
-        if matches:
-            # 1ère occurrence : généralement dans le sommaire
-            # 2ème occurrence : début de l'acte dans le corps du document
-            idx_start = matches[1].start() if len(matches) > 1 else matches[0].start()
-            act_positions.append((idx_start, num))
+    # Filtrage des actes pour ne garder que ceux qui contiennent des mots-clés juridiques
+    actes = [
+    a for a in actes
+    if re.search(r"\b(Vu|Consid[ée]rant|ARR[ÊE]TE)\b", a, re.IGNORECASE)
+    ]
 
-    # Tri des arrêtés selon ordre d'apparition réel dans le fichier
-    act_positions.sort(key=lambda x: x[0])
-
-    # Construction du dictionnaire de blocs : { "numéro_arrêté": "texte de l'arrêté" }
-    blocks = {}
-    for i in range(len(act_positions)):
-        start = act_positions[i][0]
-        end = act_positions[i + 1][0] if i + 1 < len(act_positions) else len(text)
-        num = act_positions[i][1]
-        blocks[num] = text[start:end]
-
+    # Création du répertoire de sortie s'il n'existe pas
     out_dir = Path(out_dir_name)
 
     # Génération d'un JSON par numéro d'arrêté détecté
-    for idx, numero in enumerate(ordered_nums, start=1):
+    for idx, bloc_texte in enumerate(actes, start=1):
+        
+        # Correspondance entre l'ordre d'extraction des actes et les numéros du sommaire
+        numero = summary_nums[idx-1] if idx-1 < len(summary_nums) else None
         # Récupération infos sommaire et pages de titre
         sum_entry = summaries.get(numero)
         title_entry = title_pages.get(numero)
-
-        # Texte brut correspondant à cet arrêté uniquement
-        bloc_texte = blocks.get(numero, "")
-        if not bloc_texte:
-            # En cas de problème regex : dégradation vers texte complet
-            bloc_texte = text
 
         # Extraction du contenu juridique (visas, articles, etc.)
         content_data = extract_content(bloc_texte)
@@ -128,6 +108,19 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: 
 
         print(f"done {out_path}")
 
+def parse_raa(text):
+
+    actes = extract_actes(text)
+
+    results = []
+
+    for acte in actes:
+
+        content = extract_content(acte)
+
+        results.append(content)
+
+    return results
 
 def cli() -> None:
     """
