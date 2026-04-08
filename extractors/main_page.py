@@ -56,51 +56,42 @@ def extract_type(text: str) -> Optional[str]:
 
     """
 
-    # Types courants d'arretes que l'on rencontre dans les RAA
+    # On cherche d'abord dans les zones les plus significatives :
+    # le titre / l'entête, puis le verbe de dispositif, puis seulement le reste.
+    header = _header_block(text)
 
-    types_arrêtes = [
+    header_lines = [line.strip() for line in text.splitlines() if line.strip()]
+    title_zone = "\n".join(header_lines[:12])
 
-        "arrêté préfectoral",
+    dispositif_match = re.search(
+        r"^\s*(D[ÉE]CIDE|ARR[ÊE]TE|D[ÉE]LIB[ÉE]RE)\b",
+        text,
+        re.IGNORECASE | re.MULTILINE,
+    )
+    dispositif_zone = dispositif_match.group(1) if dispositif_match else ""
 
-        "arrêté",
+    zones = [title_zone, header, dispositif_zone, text]
 
-        "ordre du jour",
-
-        "décision",
-
-        "convention",
-
-        "protocole d'accord",
-
-        "délibération",
-
+    type_patterns = [
+        ("décision", [r"\bd[ée]cision\b", r"^\s*d[ée]cide\b"]),
+        ("arrêté", [r"\barr[êe]t[ée]\s+pr[ée]fectoral\b", r"\barr[êe]t[ée]\b", r"^\s*arr[êe]te\b"]),
+        ("délibération", [r"\bd[ée]lib[ée]ration\b", r"^\s*d[ée]lib[ée]re\b"]),
     ]
 
+    for zone in zones:
+        zone_lower = zone.lower()
+        found_types = []
 
+        for normalized_type, patterns in type_patterns:
+            if any(re.search(pattern, zone_lower, re.IGNORECASE | re.MULTILINE) for pattern in patterns):
+                found_types.append(normalized_type)
 
-    text_lower = text.lower()
+        if not found_types:
+            continue
 
-
-
-    for type_arr in types_arrêtes:
-
-        if type_arr in text_lower:
-
-            # On normalise la valeur de retour pour simplifier les traitements en aval
-
-            if "arrêté" in type_arr:
-
-                return "arrêté"
-
-            elif "ordre du jour" in type_arr:
-
-                return "ordre du jour"
-
-            else:
-
-                return type_arr
-
-
+        for prioritized_type in ("décision", "arrêté", "délibération"):
+            if prioritized_type in found_types:
+                return prioritized_type
 
     return None
 
@@ -578,4 +569,3 @@ def extract_details(text: str, prefecture_id: Optional[str] = None, prefecture_n
         "logo_url": "null",
 
     }
-
