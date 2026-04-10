@@ -60,13 +60,13 @@ def extract_visas(text: str) -> List[Dict[str, str]]:
             # Nouveau visa : on sauvegarde le précédent s'il contient des infos
             # CORRECTION 2 : On ignore les visas qui ne contiennent que le mot "Vu" (len <= 3)
             if current_visa is not None and len(current_visa.strip()) > 3:
-                visas.append({"vu": current_visa.strip()})
+                visas.append({"visa": current_visa.strip()})
             current_visa = line_clean
-            
+
         elif current_visa is not None:
             if visa_stop_pattern.match(line_clean):
                 if len(current_visa.strip()) > 3:
-                    visas.append({"vu": current_visa.strip()})
+                    visas.append({"visa": current_visa.strip()})
                 current_visa = None
             else:
                 # Ajout de la ligne au visa en cours (permet de recoller le texte aux "Vu" isolés)
@@ -78,7 +78,7 @@ def extract_visas(text: str) -> List[Dict[str, str]]:
 
     # Ajout du tout dernier visa s'il existe et est valide
     if current_visa is not None and len(current_visa.strip()) > 3:
-        visas.append({"vu": current_visa.strip()})
+        visas.append({"visa": current_visa.strip()})
 
     return visas
 
@@ -155,7 +155,7 @@ def extract_considerant(text: str) -> List[str]:
         considerant_text = considerant_text.rstrip(";")
 
         if considerant_text and len(considerant_text) > 3:  # Éviter les considérants trop courts
-            considerants.append(considerant_text)
+            considerants.append({"considerant": considerant_text})
 
     # Si aucun considérant trouvé avec le pattern complexe, essayer un pattern plus simple
     if not considerants:
@@ -164,7 +164,7 @@ def extract_considerant(text: str) -> List[str]:
             considerant_text = match.group(1).strip()
             considerant_text = re.sub(r"\s+", " ", considerant_text).rstrip(";")
             if considerant_text and len(considerant_text) > 3:
-                considerants.append(considerant_text)
+                considerants.append({"considerant": considerant_text})
 
     return considerants
 

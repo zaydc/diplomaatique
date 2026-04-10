@@ -71,6 +71,11 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: 
         if meta.get("prefecture_name"):
             origineRAA = f"recueil des actes administratifs de la préfecture du {meta['prefecture_name']}"
 
+        # Champs extraits réutilisés
+        visas = content_data.get("visas", [])
+        service = details_data.get("service", [])
+        articles = content_data.get("dispositif", {}).get("articles", [])
+
         # Structure finale aplatie pour un arrêté
         doc_flat = {
             "id": f"{base_id}-{idx:02d}",
@@ -86,19 +91,23 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: 
             "type": details_data.get("type"),
             "dateArrete": details_data.get("dateArrete"),
             "auteur": details_data.get("auteur"),
-            "service": details_data.get("service", []),
             "signataire": details_data.get("signataire"),
             "lieu": details_data.get("lieu"),
-            "visas": content_data.get("visas", []),
             "sur": content_data.get("sur"),
             "verbe": content_data.get("verbe"),
             "considerant": content_data.get("considerant", []),
-            "dispositif": content_data.get("dispositif", {}),
             "annexes": [annexe.get("titre") for annexe in extract_annexes(bloc_texte)],
             "autre": [],
-            "logos": [],
             "voiesRecours": [],
         }
+
+        # Champs optionnels avec minItems:1 — inclus seulement si non vides
+        if visas:
+            doc_flat["visas"] = visas
+        if service:
+            doc_flat["service"] = service
+        if articles:
+            doc_flat["dispositif"] = {"articles": articles}
 
         # Écriture du JSON de l'arrêté dans le répertoire de sortie
         file_name = f"{base_id}-{idx:02d}.json"
