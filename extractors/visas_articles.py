@@ -218,8 +218,18 @@ def extract_articles(text: str) -> List[Dict[str, str]]:
         current_num = None
         current_txt = []
 
+    # Pattern d'arrêt : voies de recours (ne doit pas être absorbé par le dernier article)
+    recours_stop = re.compile(
+        r"voies?\s+(?:et\s+)?d[ée]lais?\s+de\s+recours|recours\s+(?:gracieux|hi[ée]rarchique|contentieux)",
+        re.IGNORECASE,
+    )
+
     # Parcours séquentiel du texte normalisé
     for line in lines:
+        if recours_stop.search(line):
+            flush()
+            break
+
         m = start_re.match(line)
         if m:
             # Détection nouvel article -> sauvegarde de l'ancien
@@ -237,6 +247,36 @@ def extract_articles(text: str) -> List[Dict[str, str]]:
     # Finalisation du dernier article
     flush()
     return articles
+
+
+def extract_voies_recours(text: str) -> List[Dict[str, str]]:
+    """
+    Extrait le bloc 'Voies et délais de recours' d'un arrêté.
+    Capture les recours gracieux, hiérarchique et contentieux.
+    """
+    voies: List[Dict[str, str]] = []
+
+    section_start = re.search(
+        r"voies?\s+(?:et\s+)?d[ée]lais?\s+de\s+recours",
+        text, re.IGNORECASE,
+    )
+    if not section_start:
+        return voies
+
+    bloc = text[section_start.start():]
+
+    for recours_type, pattern in [
+        ("gracieux",     r"recours\s+gracieux[^:]*:?\s*(.*?)(?=recours\s+(?:hi[ée]rarchique|contentieux)|\Z)"),
+        ("hiérarchique", r"recours\s+hi[ée]rarchique[^:]*:?\s*(.*?)(?=recours\s+(?:gracieux|contentieux)|\Z)"),
+        ("contentieux",  r"recours\s+contentieux[^:]*:?\s*(.*?)(?=recours\s+(?:gracieux|hi[ée]rarchique)|\Z)"),
+    ]:
+        m = re.search(pattern, bloc, re.IGNORECASE | re.DOTALL)
+        if m:
+            content = re.sub(r"\s+", " ", m.group(1)).strip().rstrip(";.,")
+            if len(content) > 5:
+                voies.append({"type": recours_type, "texte": content})
+
+    return voies
 
 
 def extract_dispositif(text: str) -> Dict[str, List]:
@@ -270,4 +310,5 @@ def extract_content(text: str) -> Dict[str, any]:
         "verbe": extract_verbe(text),
         "considerant": extract_considerant(text),
         "dispositif": extract_dispositif(text),
+        "voiesRecours": extract_voies_recours(text),
     }
