@@ -10,6 +10,122 @@ from extractors.visas_articles import extract_content
 from extractors.main_page import extract_details, extract_annexes
 from extractors.actes import extract_actes
 
+# Mapping code département -> article contracté pour générer "préfecture de/du/de la/de l'"
+_PREFECTURE_ARTICLES = {
+    "01": "de l'", "02": "de l'", "03": "de l'",
+    "04": "des ", "05": "des ",
+    "06": "des ",
+    "07": "de l'",
+    "08": "des ",
+    "09": "de l'",
+    "10": "de l'",
+    "11": "de l'",
+    "12": "de l'",
+    "13": "des ",
+    "14": "du ",
+    "15": "du ",
+    "16": "de la ",
+    "17": "de la ",
+    "18": "du ",
+    "19": "de la ",
+    "2A": "de la ",
+    "2B": "de la ",
+    "21": "de la ",
+    "22": "des ",
+    "23": "de la ",
+    "24": "de la ",
+    "25": "du ",
+    "26": "de la ",
+    "27": "de l'",
+    "28": "de l'",
+    "29": "du ",
+    "30": "du ",
+    "31": "de la ",
+    "32": "du ",
+    "33": "de la ",
+    "34": "de l'",
+    "35": "de l'",
+    "36": "de l'",
+    "37": "de l'",
+    "38": "de l'",
+    "39": "du ",
+    "40": "des ",
+    "41": "du ",
+    "42": "de la ",
+    "43": "de la ",
+    "44": "de la ",
+    "45": "du ",
+    "46": "du ",
+    "47": "du ",
+    "48": "de la ",
+    "49": "du ",
+    "50": "de la ",
+    "51": "de la ",
+    "52": "de la ",
+    "53": "de la ",
+    "54": "de ",
+    "55": "de la ",
+    "56": "du ",
+    "57": "de la ",
+    "58": "de la ",
+    "59": "du ",
+    "60": "de l'",
+    "61": "de l'",
+    "62": "du ",
+    "63": "du ",
+    "64": "des ",
+    "65": "des ",
+    "66": "des ",
+    "67": "du ",
+    "68": "du ",
+    "69": "du ",
+    "70": "de la ",
+    "71": "de ",
+    "72": "de la ",
+    "73": "de la ",
+    "74": "de la ",
+    "75": "de ",
+    "76": "de la ",
+    "77": "de ",
+    "78": "des ",
+    "79": "des ",
+    "80": "de la ",
+    "81": "du ",
+    "82": "de ",
+    "83": "du ",
+    "84": "de ",
+    "85": "de la ",
+    "86": "de la ",
+    "87": "de la ",
+    "88": "des ",
+    "89": "de l'",
+    "90": "du ",
+    "91": "de l'",
+    "92": "des ",
+    "93": "de la ",
+    "94": "du ",
+    "95": "du ",
+}
+
+
+def _titre_depuis_corps(text: str):
+    """
+    Fallback pour récupérer un titre depuis les 15 premières lignes du texte.
+    Retourne la première ligne qui est soit en majuscules, soit commence par
+    "arrêté" ou "décision" (insensible à la casse).
+    """
+    if not text:
+        return None
+    lignes = [l.strip() for l in text.splitlines() if l.strip()]
+    for ligne in lignes[:15]:
+        if ligne.isupper():
+            return ligne
+        low = ligne.lower()
+        if low.startswith("arrêté") or low.startswith("arrete") or low.startswith("décision") or low.startswith("decision"):
+            return ligne
+    return None
+
+
 def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: str) -> None:
     """
     Fonction principale du projet d'extraction.
@@ -69,7 +185,9 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: 
         # Génération du texte d'origine du RAA basé sur la préfecture
         origineRAA = None
         if meta.get("prefecture_name"):
-            origineRAA = f"recueil des actes administratifs de la préfecture du {meta['prefecture_name']}"
+            name = meta["prefecture_name"]
+            article = _PREFECTURE_ARTICLES.get(str(meta.get("prefecture_id", "")), "du ")
+            origineRAA = f"recueil des actes administratifs de la préfecture {article}{name}"
 
         # Champs extraits réutilisés
         visas = content_data.get("visas", [])
@@ -79,7 +197,7 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: 
         # Structure finale aplatie pour un arrêté
         doc_flat = {
             "id": f"{base_id}-{idx:02d}",
-            "titre": sum_entry.get("titre") if sum_entry else (title_entry.get("titre") if title_entry else None),
+            "titre": (sum_entry.get("titre") if sum_entry else None) or (title_entry.get("titre") if title_entry else None) or _titre_depuis_corps(bloc_texte),
             "numero": sum_entry.get("numero") if sum_entry else numero,
             "source": meta.get("source_pdf"),
             "numeroRAA": meta.get("numero_raa"),
@@ -96,9 +214,9 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: 
             "sur": content_data.get("sur"),
             "verbe": content_data.get("verbe"),
             "considerant": content_data.get("considerant", []),
-            "annexes": [annexe.get("titre") for annexe in extract_annexes(bloc_texte)],
+            "annexes": extract_annexes(bloc_texte),
             "autre": [],
-            "voiesRecours": [],
+            "voiesRecours": content_data.get("voiesRecours", []),
         }
 
         # Champs optionnels avec minItems:1 — inclus seulement si non vides

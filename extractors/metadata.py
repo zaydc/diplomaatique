@@ -331,6 +331,13 @@ def extract_metadata(text: str, attrap_metadata) -> Dict[str, Optional[str]]:
         # Extraction du code département depuis le numéro
         dept_code = numero.split('-')[0] if '-' in numero else numero[:2]
 
+        # Normalisation : zero-padding des codes numériques (ex: "8" -> "08"),
+        # en préservant les codes corses "2A"/"2B".
+        if dept_code.isdigit():
+            dept_code = dept_code.zfill(2)
+        else:
+            dept_code = dept_code.upper()
+
         metadata["prefecture_id"] = dept_code
 
         metadata["prefecture_name"] = PREFECTURES.get(dept_code, "Unknown")

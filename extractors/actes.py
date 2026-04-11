@@ -2,7 +2,7 @@ import re
 from typing import List
 
 # Extraction des actes individuels à partir du texte complet du RAA
-_NUM_RE = re.compile(r"\b\d{1,3}-\d{4}-\d{2}-\d{2}-\d{5}\b")
+_NUM_RE = re.compile(r"\b(?:\d{1,3}|2[AB])-\d{4}-\d{2}-\d{2}-\d{5}\b")
 
 # Extraction du numéro d'arrêté à partir d'une ligne de texte
 def _extract_acte_number_from_line(line: str) -> str | None:
