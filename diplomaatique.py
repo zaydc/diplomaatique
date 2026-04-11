@@ -227,6 +227,9 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: 
         if articles:
             doc_flat["dispositif"] = {"articles": articles}
 
+        # Nettoyage des valeurs "None" string produites par certains extracteurs
+        doc_flat = {k: (None if v == "None" else v) for k, v in doc_flat.items()}
+
         # Écriture du JSON de l'arrêté dans le répertoire de sortie
         file_name = f"{base_id}-{idx:02d}.json"
         out_path = out_dir / file_name

@@ -566,6 +566,6 @@ def extract_details(text: str, prefecture_id: Optional[str] = None, prefecture_n
 
         "lieu": extract_lieu(text),
 
-        "logo_url": "null",
+        "logo_url": None,
 
     }
