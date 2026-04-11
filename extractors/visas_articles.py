@@ -248,25 +248,32 @@ def extract_voies_recours(text: str) -> List[Dict[str, str]]:
     """
     voies: List[Dict[str, str]] = []
 
+    # Chercher le titre "Voies et délais de recours" ou à défaut le premier recours
     section_start = re.search(
         r"voies?\s+(?:et\s+)?d[ée]lais?\s+de\s+recours",
         text, re.IGNORECASE,
     )
-    if not section_start:
-        return voies
+    if section_start:
+        bloc = text[section_start.start():]
+    else:
+        first_recours = re.search(
+            r"recours\s+(?:gracieux|hi[ée]rarchique|contentieux)",
+            text, re.IGNORECASE,
+        )
+        if not first_recours:
+            return voies
+        bloc = text[first_recours.start():]
 
-    bloc = text[section_start.start():]
-
-    for recours_type, pattern in [
-        ("gracieux",     r"recours\s+gracieux[^:]*:?\s*(.*?)(?=recours\s+(?:hi[ée]rarchique|contentieux)|\Z)"),
-        ("hiérarchique", r"recours\s+hi[ée]rarchique[^:]*:?\s*(.*?)(?=recours\s+(?:gracieux|contentieux)|\Z)"),
-        ("contentieux",  r"recours\s+contentieux[^:]*:?\s*(.*?)(?=recours\s+(?:gracieux|hi[ée]rarchique)|\Z)"),
+    for pattern in [
+        r"recours\s+gracieux\s*(.*?)(?=recours\s+(?:hi[ée]rarchique|contentieux)|\Z)",
+        r"recours\s+hi[ée]rarchique\s*(.*?)(?=recours\s+(?:gracieux|contentieux)|\Z)",
+        r"recours\s+contentieux\s*(.*?)(?=recours\s+(?:gracieux|hi[ée]rarchique)|\Z)",
     ]:
         m = re.search(pattern, bloc, re.IGNORECASE | re.DOTALL)
         if m:
-            content = re.sub(r"\s+", " ", m.group(1)).strip().rstrip(";.,")
+            content = re.sub(r"\s+", " ", m.group(0)).strip().rstrip(";.,")
             if len(content) > 5:
-                voies.append({"type": recours_type, "texte": content})
+                voies.append({"voieRecours": content})
 
     return voies
 
