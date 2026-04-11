@@ -169,6 +169,11 @@ def extract_articles(text: str) -> List[Dict[str, str]]:
         "ARRÊTEArticle 1:" / "Article1:" / "ARTICLE 1 :"
     Gère également les variantes "1er".
     """
+    # 0) Normalisation OCR : séparation de 'Article' collé au texte précédent
+    #    Ex: "l'habitation.Article 2" -> "l'habitation.\nArticle 2"
+    #    On évite de couper les références internes
+    text = re.sub(r"([.;:!\d])(\s*Article\s+(?:1er|\d+)\s*[:\-])", r"\1\n\2", text, flags=re.IGNORECASE)
+
     # 1) Normalisation OCR : séparation 'ARRÊTE/ARRETE' collé à 'Article'
     #    On insere un saut de ligne entre 'ARRÊTE' et 'Article' pour bien separer les tokens.
     text = re.sub(r"(ARR[ÊE]TE)\s*(Article)\b", r"\1\n\2", text, flags=re.IGNORECASE)
