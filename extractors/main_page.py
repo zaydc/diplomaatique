@@ -129,77 +129,79 @@ def extract_date_arrete(text: str) -> Optional[str]:
 
     """
 
-    # Pattern pour "Fait à Bourg en Bresse, le 02 avril 2025"
+    mois_map = {
+        "janvier": "01", "janv": "01",
+        "février": "02", "fevrier": "02", "févr": "02", "fevr": "02",
+        "mars": "03",
+        "avril": "04", "avr": "04",
+        "mai": "05",
+        "juin": "06",
+        "juillet": "07", "juil": "07",
+        "août": "08", "aout": "08",
+        "septembre": "09", "sept": "09",
+        "octobre": "10", "oct": "10",
+        "novembre": "11", "nov": "11",
+        "décembre": "12", "decembre": "12", "déc": "12", "dec": "12",
+    }
 
-    date_pattern1 = re.compile(r"Fait à [^.]+, le (\d{1,2})\s+(\w+)\s+(\d{4})", re.IGNORECASE)
-
-    # Pattern pour date simple "02/04/2025" ou "2 avril 2025"
-
-    date_pattern2 = re.compile(r"(\d{1,2})[/\s](\w+)[/\s](\d{4})", re.IGNORECASE)
-
-    # Pattern pour "le 02 avril 2025"
-
-    date_pattern3 = re.compile(r"le\s+(\d{1,2})\s+(\w+)\s+(\d{4})", re.IGNORECASE)
-
-
-
-    for pattern in [date_pattern1, date_pattern2, date_pattern3]:
-
-        match = pattern.search(text)
-
-        if match:
-
-            jour, mois, annee = match.groups()
-
-            # Mapping des mois en francais vers un numero sur 2 chiffres
-
-            mois_map = {
-
-                "janvier": "01",
-
-                "février": "02",
-
-                "mars": "03",
-
-                "avril": "04",
-
-                "mai": "05",
-
-                "juin": "06",
-
-                "juillet": "07",
-
-                "août": "08",
-
-                "septembre": "09",
-
-                "octobre": "10",
-
-                "novembre": "11",
-
-                "décembre": "12",
-
-            }
-
-
-
-            # Si le mois est en lettres on le convertit, sinon on suppose que c'est deja un nombre
-
-            if mois.lower() in mois_map:
-
-                mois_num = mois_map[mois.lower()]
-
-            else:
-
+    def _parse(jour: str, mois: str, annee: str) -> Optional[str]:
+        """Valide et formate une date extraite. Retourne None si invalide."""
+        an = int(annee)
+        if not (2000 <= an <= 2030):
+            return None
+        mois_num = mois_map.get(mois.lower())
+        if mois_num is None:
+            # mois numérique (ex: "04") — accepté seulement s'il est entre 01 et 12
+            if mois.isdigit() and 1 <= int(mois) <= 12:
                 mois_num = mois.zfill(2)
+            else:
+                return None
+        j = int(jour)
+        if not (1 <= j <= 31):
+            return None
+        return f"{an}-{mois_num}-{jour.zfill(2)}"
 
+    # On cherche la date uniquement dans le bloc de signature (après le verbe juridique),
+    # pour éviter de capturer des dates présentes dans les visas ("Vu l'arrêté du 3 mars...").
+    verb_match = re.search(r"\b(?:arr[êe]te|d[ée]cide|ordonne|autorise)\b", text, re.IGNORECASE)
+    search_zone = text[verb_match.start():] if verb_match else text
 
+    # Regex commune pour une date : jour + mois (lettres ou abréviation avec point optionnel) + année
+    _DATE_RE = r"(\d{1,2})\s+(\w+)\.?\s+(\d{4})"
 
-            jour_num = jour.zfill(2)
+    # Pattern 1 : "Fait à [ville], le 02 avril 2025"
+    m = re.search(rf"Fait\s+[àa]\s+[^,\n]+,?\s+le\s+{_DATE_RE}", search_zone, re.IGNORECASE)
+    if m:
+        result = _parse(*m.groups())
+        if result:
+            return result
 
-            return f"{annee}-{mois_num}-{jour_num}"
+    # Pattern 2 : "[Ville], le 02 avril 2025" (sans "Fait à", format signature)
+    m = re.search(rf"[A-ZÀ-Ö][^,\n]{{3,40}},\s+le\s+{_DATE_RE}", search_zone, re.IGNORECASE)
+    if m:
+        result = _parse(*m.groups())
+        if result:
+            return result
 
+    # Pattern 3 : "le 02 avril 2025" isolé dans la zone de signature
+    for m in re.finditer(rf"\ble\s+{_DATE_RE}", search_zone, re.IGNORECASE):
+        result = _parse(*m.groups())
+        if result:
+            return result
 
+    # Pattern 4 : "02/04/2025" (format numérique)
+    m = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", search_zone)
+    if m:
+        result = _parse(m.group(1), m.group(2), m.group(3))
+        if result:
+            return result
+
+    # Pattern 5 (fallback) : chercher dans les 600 derniers caractères (zone signature)
+    tail = text[-600:]
+    for m in re.finditer(rf"\b(?:du|le)\s+{_DATE_RE}", tail, re.IGNORECASE):
+        result = _parse(*m.groups())
+        if result:
+            return result
 
     return None
 
@@ -247,11 +249,10 @@ def extract_auteur(text: str) -> Optional[str]:
 
 
 
-    # On cherche l'auteur dans l'entete (les 2000 premiers caracteres)
-
-    header = text[:2000]
-
-
+    # On limite la recherche au bloc avant le premier "Vu" ou "Considérant"
+    # pour éviter de capturer du texte dans les visas ou le dispositif.
+    stop = re.search(r"^\s*(?:Vu\b|Consid[eéèê]rant\b)", text, re.IGNORECASE | re.MULTILINE)
+    header = text[: stop.start()] if stop else text[:2000]
 
     for pattern in auteur_patterns:
 
