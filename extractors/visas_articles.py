@@ -274,7 +274,7 @@ def extract_voies_recours(text: str) -> List[Dict[str, str]]:
         if m:
             content = re.sub(r"\s+", " ", m.group(1)).strip().rstrip(";.,")
             if len(content) > 5:
-                voies.append({"type": recours_type, "texte": content})
+                voies.append({"voieRecours": content})
 
     return voies
 
