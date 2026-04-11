@@ -132,39 +132,31 @@ def extract_considerant(text: str) -> List[str]:
     """
     Extrait la liste des "Considérant ..." d'un arrêté.
 
-    Capture le texte suivant "Considérant" jusqu'au prochain point-virgule final,
-    en gérant les points-virgules internes et les retours à la ligne OCR.
+    Sépare chaque occurrence de "Considérant" en un bloc distinct,
+    en gérant les collages OCR et les retours à la ligne.
     """
     considerants: List[str] = []
-    
-    # Normalisation du texte : séparer les considérants collés aux visas
-    text = re.sub(r"(Vu[^;]*;)\s*(Consid[eéèê]rant)", r"\1\n\2", text, flags=re.IGNORECASE)
-    
-    # Pattern amélioré : capture jusqu'au point-virgule final (suivi de fin de ligne ou autre structure)
-    # Accepte "Considérant" ou "CONSIDERANT" (avec ou sans accent)
-    considerant_pattern = re.compile(
-        r"Consid[eéèê]rant\s*:?\s*(.+?)(?=;\s*(?:Sur\s+|ARR[ÊE]TE|Article\s+|$))", 
-        re.IGNORECASE | re.DOTALL
-    )
 
-    for match in considerant_pattern.finditer(text):
-        considerant_text = match.group(1).strip()
-        # Nettoyage des retours à la ligne OCR pour une phrase propre
-        considerant_text = re.sub(r"\s+", " ", considerant_text)
-        # Suppression du point-virgule final s'il reste
-        considerant_text = considerant_text.rstrip(";")
+    # Normalisation : séparer les "Considérant" collés au texte précédent
+    text = re.sub(r"([.;:!])(\s*Consid[eéèê]rant)", r"\1\n\2", text, flags=re.IGNORECASE)
 
-        if considerant_text and len(considerant_text) > 3:  # Éviter les considérants trop courts
+    # Découper le texte sur chaque occurrence de "Considérant"
+    parts = re.split(r"(Consid[eéèê]rant)", text, flags=re.IGNORECASE)
+
+    # parts = [avant, "Considérant", suite1, "Considérant", suite2, ...]
+    # On parcourt par paires (mot-clé + suite)
+    for i in range(1, len(parts), 2):
+        if i + 1 >= len(parts):
+            break
+        bloc = parts[i + 1]
+
+        # Couper à la fin du considérant : avant "Sur ", "ARRÊTE", "Article 1"
+        bloc = re.split(r"(?i)\bSur\s+proposition\b|\bARR[ÊE]TE\b|\bArticle\s+(?:1er|1)\b", bloc)[0]
+
+        considerant_text = re.sub(r"\s+", " ", bloc).strip().rstrip(";:.,| ")
+
+        if considerant_text and len(considerant_text) > 3:
             considerants.append({"considerant": considerant_text})
-
-    # Si aucun considérant trouvé avec le pattern complexe, essayer un pattern plus simple
-    if not considerants:
-        simple_pattern = re.compile(r"Consid[eéèê]rant\s*:?\s*([^;\n]+(?:;[^;\n]*)*)", re.IGNORECASE)
-        for match in simple_pattern.finditer(text):
-            considerant_text = match.group(1).strip()
-            considerant_text = re.sub(r"\s+", " ", considerant_text).rstrip(";")
-            if considerant_text and len(considerant_text) > 3:
-                considerants.append({"considerant": considerant_text})
 
     return considerants
 
