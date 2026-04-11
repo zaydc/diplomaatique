@@ -56,6 +56,17 @@ def extract_type(text: str) -> Optional[str]:
 
     """
 
+    # Pré-check : première ligne non vide (titre du document)
+    first_lines = [l.strip() for l in text.splitlines() if l.strip()]
+    if first_lines:
+        first = first_lines[0].lower()
+        if re.match(r"arr[êe]t", first):
+            return "arrêté"
+        if re.match(r"d[ée]cision", first):
+            return "décision"
+        if re.match(r"d[ée]lib[ée]ration", first):
+            return "délibération"
+
     # On cherche d'abord dans les zones les plus significatives :
     # le titre / l'entête, puis le verbe de dispositif, puis seulement le reste.
     header = _header_block(text)
@@ -70,20 +81,21 @@ def extract_type(text: str) -> Optional[str]:
     )
     dispositif_zone = dispositif_match.group(1) if dispositif_match else ""
 
-    zones = [title_zone, header, dispositif_zone, text]
+    # dispositif_zone en premier : le verbe de dispositif est le signal le plus fiable
+    zones = [dispositif_zone, title_zone, header, text]
 
     type_patterns = [
-        ("décision", [r"\bd[ée]cision\b", r"^\s*d[ée]cide\b"]),
+        # "décision" seulement si isolé en tête de ligne ou précédé de "n°" (évite les "décisions de rejet")
+        ("décision", [r"^\s*d[ée]cision\b", r"\bd[ée]cision\s+n[°ºo]", r"^\s*d[ée]cide\b"]),
         ("arrêté", [r"\barr[êe]t[ée]\s+pr[ée]fectoral\b", r"\barr[êe]t[ée]\b", r"^\s*arr[êe]te\b"]),
         ("délibération", [r"\bd[ée]lib[ée]ration\b", r"^\s*d[ée]lib[ée]re\b"]),
     ]
 
     for zone in zones:
-        zone_lower = zone.lower()
         found_types = []
 
         for normalized_type, patterns in type_patterns:
-            if any(re.search(pattern, zone_lower, re.IGNORECASE | re.MULTILINE) for pattern in patterns):
+            if any(re.search(pattern, zone, re.IGNORECASE | re.MULTILINE) for pattern in patterns):
                 found_types.append(normalized_type)
 
         if not found_types:
@@ -309,13 +321,35 @@ def extract_service(text: str) -> List[Dict[str, str]]:
 
             service_name = match.strip()
 
-            # On filtre les morceaux trop courts ou visiblement bruités
+            # Tronquer aux séparateurs " - " (ex: "Direction ... - 08-2025-03-31-00001 - Titre")
+            service_name = re.split(r"\s+-\s+", service_name)[0].strip()
+
+            # Tronquer aux indicateurs d'adresse (code postal 5 chiffres, numéro de rue)
+            service_name = re.split(r"\d{5}", service_name)[0].strip()
+            service_name = re.split(r"\d{2,}(?=\s+(?:avenue|rue|chemin|boulevard|impasse|route|allée))", service_name, flags=re.IGNORECASE)[0].strip()
+
+            # Tronquer aux symboles parasites (©, @, •)
+            service_name = re.split(r"[©@•]", service_name)[0].strip()
+
+            # Supprimer la ponctuation finale parasite
+            service_name = service_name.rstrip(" -|/\\")
+
+            # On filtre les morceaux trop courts, trop longs ou visiblement bruités
 
             if len(service_name) < 6:
 
                 continue
 
+            if len(service_name) > 150:
+
+                continue
+
             if re.search(r"\b(article|arr[êe]te|vu|consid[ée]rant)\b", service_name, re.IGNORECASE):
+
+                continue
+
+            # Filtre : contient un numéro d'acte (ex: 08-2025-03-31-00001)
+            if re.search(r"\b(?:\d{1,3}|2[AB])-\d{4}-\d{2}-\d{2}-\d{5}\b", service_name):
 
                 continue
 
