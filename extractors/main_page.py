@@ -470,40 +470,52 @@ def extract_signataire(text: str) -> Optional[str]:
 
 
 def extract_lieu(text: str) -> Optional[str]:
-
     """
+    Extrait le lieu de signature de l'arrêté (en général une ville).
 
-    Extrait le lieu de signature de l'arrete (en general une ville).
-
-
-
-    On vise surtout des constructions du type :
-
-        "Fait à Bourg en Bresse"
-
-        "Bourg en Bresse, le 02 avril 2025"
-
+    Cherche les patterns :
+        "Fait à Ville"
+        "Ville, le JJ mois AAAA"
+    Filtre le bruit OCR et les candidats aberrants.
     """
+    zone = text
 
-    # Pattern pour "Fait à Bourg en Bresse"
+    noise = re.compile(
+        r"\b(pr[ée]fet|pr[ée]fecture|direction|cabinet|service|"
+        r"libert[ée]|[ée]galit[ée]|fraternit[ée]|minist[èe]re|"
+        r"arr[êe]t[ée]|article|vu|consid[ée]rant)\b",
+        re.IGNORECASE,
+    )
 
-    lieu_pattern1 = re.compile(r"Fait à\s+([A-Z][a-zàâäéèêëïîôöùû\s-]+)", re.IGNORECASE)
+    def clean(cand: str) -> Optional[str]:
+        cand = cand.strip(" \t,;:.-")
+        if not cand or len(cand) < 2 or len(cand) > 40:
+            return None
+        if "\n" in cand or noise.search(cand):
+            return None
+        if not re.search(r"[A-Za-zÀ-ÿ]", cand):
+            return None
+        return cand
 
-    # Pattern pour ville en fin de document
+    # Pattern "Fait à Ville" : capture jusqu'au saut de ligne, virgule, ou ", le JJ"
+    fait_a = re.search(
+        r"Fait\s+(?:à|a)\s+([A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ][A-Za-zÀ-ÿ'\-\s\ufffd]{1,38}?)(?=[,\n]|\s+le\s+\d)",
+        zone,
+    )
+    if fait_a:
+        c = clean(fait_a.group(1))
+        if c:
+            return c
 
-    lieu_pattern2 = re.compile(r"([A-Z][a-zàâäéèêëïîôöùû\s-]+)\s*,\s*le\s+\d{1,2}", re.IGNORECASE)
-
-
-
-    for pattern in [lieu_pattern1, lieu_pattern2]:
-
-        match = pattern.search(text)
-
-        if match:
-
-            return match.group(1).strip()
-
-
+    # Pattern "Ville, le JJ mois AAAA" : on prend le dernier match (plus proche de la fin)
+    ville_date = re.findall(
+        r"(?:^|\n)[^\n]*?([A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ][A-Za-zÀ-ÿ'\-\ufffd]+(?:[\s\-][A-Za-zÀ-ÿ'\-\ufffd]+){0,4})\s*,\s*le\s+\d{1,2}",
+        zone,
+    )
+    for raw in reversed(ville_date):
+        c = clean(raw)
+        if c:
+            return c
 
     return None
 
