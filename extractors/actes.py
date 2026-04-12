@@ -44,6 +44,36 @@ def _select_fallback_regexes(text: str) -> List[re.Pattern]:
     return selected
 
 
+# Mots-cles juridiques qui marquent le corps d'un vrai acte (pas une entree de sommaire)
+_LEGAL_KEYWORDS_RE = re.compile(r"\b(Vu|Consid[ée]rant|ARR[ÊE]TE|D[ÉE]CIDE)\b", re.IGNORECASE)
+
+# Nombre de lignes à inspecter après un numéro pour chercher des mots-clés juridiques
+_LOOKAHEAD_LINES = 15
+
+
+def _is_real_acte_start(lines: List[str], idx: int, extra_res: Optional[List[re.Pattern]] = None) -> bool:
+    """
+    Verifie qu'un numero d'acte trouve a la ligne `idx` correspond bien au debut
+    du vrai texte de l'arrete (et non une entree de sommaire).
+
+    On regarde les _LOOKAHEAD_LINES lignes suivantes. Si on rencontre un autre
+    numero d'acte avant un mot-cle juridique, c'est une entree de sommaire
+    (les entrees de sommaire sont toujours suivies par l'entree suivante).
+    Si on trouve un mot-cle juridique (Vu, Considerant, ARRETE, DECIDE) avant
+    un nouveau numero, c'est un vrai acte.
+    """
+    end = min(idx + 1 + _LOOKAHEAD_LINES, len(lines))
+    for k in range(idx + 1, end):
+        line = lines[k]
+        # Autre numero d'acte rencontre en premier -> entree de sommaire
+        if _extract_acte_number_from_line(line, extra_res):
+            return False
+        # Mot-cle juridique rencontre en premier -> vrai acte
+        if _LEGAL_KEYWORDS_RE.search(line):
+            return True
+    return False
+
+
 # Extraction des actes individuels à partir du texte complet du RAA
 def extract_actes(text: str) -> List[str]:
 
@@ -69,6 +99,12 @@ def extract_actes(text: str) -> List[str]:
             i += 1
             continue
 
+        # Filtrage sommaire : on ignore les numeros qui ne sont pas suivis
+        # de mots-cles juridiques dans les lignes suivantes (entrees de sommaire)
+        if not _is_real_acte_start(lines, i, extra_res):
+            i += 1
+            continue
+
         start_block = i + 1
 
         j = start_block
@@ -78,8 +114,9 @@ def extract_actes(text: str) -> List[str]:
 
             next_numero = _extract_acte_number_from_line(lines[j], extra_res)
 
-            # Si un nouveau numéro d'arrêté est trouvé et qu'il est différent du numéro actuel, cela signifie que le bloc de texte de l'arrêté actuel est terminé
-            if next_numero and next_numero != numero:
+            # Si un nouveau numero different est trouve ET qu'il marque un vrai
+            # debut d'acte, on cloture le bloc courant
+            if next_numero and next_numero != numero and _is_real_acte_start(lines, j, extra_res):
                 break
 
             j += 1
