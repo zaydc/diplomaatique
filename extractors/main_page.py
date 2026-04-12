@@ -399,90 +399,71 @@ def extract_service(text: str) -> List[Dict[str, str]]:
 
 
 def extract_signataire(text: str) -> Optional[str]:
-
     """
+    Extrait le signataire de l'arrêté (la personne qui signe).
 
-    Extrait le signataire de l'arrete (la personne qui signe).
-
-
-
-    On essaie plusieurs patterns : "SIGNE", "Pour le prefet...", "Le maire", etc.
-
-    et on prend la premiere reponse qui semble raisonnable.
-
+    Le signataire se trouve en fin de document. On limite la recherche
+    à la zone signature (derniers 1500 caractères) et on cherche un
+    pattern "Prénom NOM" où le nom est en majuscules.
     """
+    zone = text[-1500:] if len(text) > 1500 else text
 
-    signed = re.search(
+    noise = re.compile(
+        r"\b(article|chevalier|officier|commandeur|pr[ée]fecture|"
+        r"minist[èe]re|direction|bureau|maire|charg[ée]s?|"
+        r"arr[êe]t[ée]|d[ée]cret|ordonnance|code|vu|"
+        r"pr[ée]fet|pr[ée]f[èe]te|directeur|directrice|"
+        r"cabinet|service|longueur|free|raymond\s+iv|"
+        r"finist[èe]re|sart[èe]ne|monsieur|madame|mme|mlle)\b",
+        re.IGNORECASE,
+    )
+    address_num = re.compile(r"\d|@|\.fr\b|\bcedex\b", re.IGNORECASE)
 
-        r"\bSIGNE\s+([A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ][A-Za-zÀ-ÖØ-öø-ÿ'\-]+\s+[A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ][A-Za-zÀ-ÖØ-öø-ÿ'\-]+)\b",
+    def is_valid(cand: str) -> bool:
+        if not cand or len(cand) < 8 or len(cand) > 60:
+            return False
+        if "\n" in cand:
+            return False
+        if noise.search(cand):
+            return False
+        if address_num.search(cand):
+            return False
+        words = cand.split()
+        if len(words) < 2:
+            return False
+        last_word = words[-1]
+        if len(last_word) < 3 or not last_word.isupper():
+            return False
+        first = words[0]
+        if not re.search(r"[a-zà-ÿ]{2,}", first):
+            return False
+        return True
 
-        text,
-
+    name_pattern = re.compile(
+        r"([A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ][a-zà-öø-ÿ'\-\ufffd]{2,}"
+        r"(?:[\s\-][A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ][a-zà-öø-ÿ'\-\ufffd]+)?"
+        r"\s+[A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ][A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ\-]{2,}"
+        r"(?:[\s\-][A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ][A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ\-]{1,}){0,2})"
     )
 
-    if signed:
-
+    signed = re.search(r"\bSIGN[ÉE]?\s+" + name_pattern.pattern, zone)
+    if signed and is_valid(signed.group(1)):
         return signed.group(1).strip()
 
-
-
-    signataire_pattern = re.compile(
-
-        r"Pour\s+le\s+pr\u00e9f[e\u00e9]t\s+et\s+par\s+d\u00e9l\u00e9gation\s+([^\n]+)", re.IGNORECASE
-
+    delegation = re.search(
+        r"Pour\s+le\s+pr[ée]f[eè]t\s+et\s+par\s+d[ée]l[ée]gation.{0,200}?" + name_pattern.pattern,
+        zone,
+        re.IGNORECASE | re.DOTALL,
     )
+    if delegation and is_valid(delegation.group(1)):
+        return delegation.group(1).strip()
 
-    match = signataire_pattern.search(text)
-
-    if match:
-
-        return match.group(1).strip()
-
-
-
-    m2 = re.search(
-
-        r"\b(Le|La)\s+(pr\u00e9fet|pr\u00e9f\u00e8te)\b[^\n]*\n(?:Pour\s+le\s+(?:pr\u00e9fet|pr\u00e9f\u00e8te)[^\n]*\n)?([^\n]{3,80})",
-
-        text,
-
-        re.IGNORECASE,
-
-    )
-
-    if m2:
-
-        cand = m2.group(3).strip()
-
-        if not re.search(r"\b(article|maire|charg\u00e9s\b)", cand, re.IGNORECASE):
-
-            return cand
-
-
-
-    signataire_pattern2 = re.compile(r"(le\s+maire[^,\n]*)", re.IGNORECASE)
-
-    match = signataire_pattern2.search(text)
-
-    if match:
-
-        return match.group(1).strip()
-
-
-
-    # Dernier recours : on essaie de trouver simplement un "Nom Prenom" un peu isole
-
-    signataire_pattern3 = re.compile(r"([A-Z][a-z]+\s+[A-Z][a-z]+)", re.IGNORECASE)
-
-    match = signataire_pattern3.search(text)
-
-    if match:
-
-        return match.group(1).strip()
-
-
-
-    return None
+    last = None
+    for m in name_pattern.finditer(zone):
+        cand = m.group(1).strip()
+        if is_valid(cand):
+            last = cand
+    return last
 
 
 
