@@ -558,6 +558,71 @@ def extract_annexes(text: str) -> list:
     return annexes
 
 
+def extract_logos(text: str) -> List[Dict]:
+    """
+    Extrait les logos préfectoraux (PREFET DE/DU/DES xxx + devises républicaines).
+
+    Produit une liste d'objets de la forme :
+      [{"logo": {"texte": "PREFET DE L'ALLIER Liberté Egalité Fraternité", "url": null}}]
+
+    Gère les cas fréquents dans les PDF (texte OCR concaténé sans espaces) :
+      "EsPREFETDE L'ALLIERLibertéEgalitéFraternité"
+      "ExPREFETDU HAUT-RHINLibertéEgalitéFraternité"
+      "PREFETDES HAUTS-DE-SEINELibertéEgalitéFraternité"
+      "enPREFETEDE L'AISNELibertéÉgalitéFraternité"
+    """
+    logos: List[Dict] = []
+    seen: set = set()
+
+    # Composantes du logo préfectoral
+    _PREFET  = r"PR[EÉ]F[EÉ]T[EÉ]?"
+    _ARTICLE = r"(?:DE\s+L[''']|DU\s+|DES\s+|DE\s+LA\s+|DE\s+LES?\s+|DE\s+)"
+    # Nom de département : majuscules + tiret + apostrophe uniquement (pas d'espace,
+    # pour éviter d'absorber du texte intercalé par l'OCR)
+    _DEPT    = r"([A-ZÀÂÄÉÈÊËÎÏÔÙÛÜÆŒÇ][A-ZÀÂÄÉÈÊËÎÏÔÙÛÜÆŒÇ'-]+?)"
+    _DEVISES = r"(Libert[eéÉ]\s*[+•·]?\s*[EÉ]galit[eéÉ]\s*[+•·]?\s*Fraternit[eéÉ])"
+
+    logo_re = re.compile(
+        rf"({_PREFET})"    # groupe 1 : PREFET / PREFETE / PRÉFET / PRÉFÈTE
+        rf"\s*[|]?\s*"     # séparateur optionnel (artifact OCR : pipe, espace)
+        rf"({_ARTICLE})"   # groupe 2 : DE L' / DU / DES / DE LA / …
+        rf"{_DEPT}"        # groupe 3 : nom du département (lazy)
+        rf"\s*"            # espace ou saut de ligne optionnel
+        rf"{_DEVISES}",    # groupe 4 : Liberté Egalité Fraternité
+        re.IGNORECASE,
+    )
+
+    for m in logo_re.finditer(text):
+        prefet      = m.group(1).strip().upper()
+        article     = m.group(2).strip()
+        dept        = m.group(3).strip()
+        devises_raw = m.group(4).strip()
+
+        # Normaliser les devises : supprimer les séparateurs +/•, ajouter des espaces
+        devises = re.sub(
+            r"(Libert[eéÉ])\s*[+•·]?\s*([EÉ]galit[eéÉ])\s*[+•·]?\s*(Fraternit[eéÉ])",
+            r"\1 \2 \3",
+            devises_raw,
+            flags=re.IGNORECASE,
+        )
+
+        # Reconstruction : pas d'espace si l'article se termine par une apostrophe
+        if article.endswith(("'", "\u2019", "\u2018")):
+            combined_dept = f"{article}{dept}"   # "DE L'ALLIER"
+        else:
+            combined_dept = f"{article} {dept}"  # "DU DOUBS" / "DES HAUTS-DE-SEINE"
+
+        texte = f"{prefet} {combined_dept} {devises}"
+
+        # Déduplication (insensible à la casse)
+        key = re.sub(r"\s+", " ", texte).lower()
+        if key not in seen:
+            seen.add(key)
+            logos.append({"logo": {"texte": texte, "url": None}})
+
+    return logos
+
+
 def extract_details(text: str, prefecture_id: Optional[str] = None, prefecture_name: Optional[str] = None) -> Dict[str, Any]:
 
     """
@@ -594,6 +659,6 @@ def extract_details(text: str, prefecture_id: Optional[str] = None, prefecture_n
 
         "lieu": extract_lieu(text),
 
-        "logo_url": None,
+        "logos": extract_logos(text),
 
     }
