@@ -216,8 +216,11 @@ def extract_articles(text: str) -> List[Dict[str, str]]:
         current_txt = []
 
     # Pattern d'arrêt : voies de recours (ne doit pas être absorbé par le dernier article)
+    # Gère les deux ordres : "Voies et délais de recours" et "Délais et voies de recours"
     recours_stop = re.compile(
-        r"voies?\s+(?:et\s+)?d[ée]lais?\s+de\s+recours|recours\s+(?:gracieux|hi[ée]rarchique|contentieux)",
+        r"voies?\s+(?:et\s+)?d[ée]lais?\s+de\s+recours"
+        r"|d[ée]lais?\s+et\s+voies?\s+de\s+recours"
+        r"|recours\s+(?:gracieux|hi[ée]rarchique|contentieux)",
         re.IGNORECASE,
     )
 
@@ -253,9 +256,9 @@ def extract_voies_recours(text: str) -> List[Dict[str, str]]:
     """
     voies: List[Dict[str, str]] = []
 
-    # Chercher le titre "Voies et délais de recours" ou à défaut le premier recours
+    # Chercher le titre "Voies et délais de recours" / "Délais et voies de recours"
     section_start = re.search(
-        r"voies?\s+(?:et\s+)?d[ée]lais?\s+de\s+recours",
+        r"voies?\s+(?:et\s+)?d[ée]lais?\s+de\s+recours|d[ée]lais?\s+et\s+voies?\s+de\s+recours",
         text, re.IGNORECASE,
     )
     if section_start:
