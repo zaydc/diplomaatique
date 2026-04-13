@@ -220,6 +220,9 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: 
         }
 
         # Champs optionnels avec minItems:1 — inclus seulement si non vides
+        logos = details_data.get("logos", [])
+        if logos:
+            doc_flat["logos"] = logos
         if visas:
             doc_flat["visas"] = visas
         if service:
