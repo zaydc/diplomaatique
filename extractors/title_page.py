@@ -11,10 +11,8 @@ def _clean_title(raw: str) -> str:
     """
     Nettoie un titre brut extrait des pages de titre.
 
-    Supprime les informations techniques du sommaire :
-        "(4 pages) Page 12"
-    Compresse les espaces/retours à la ligne pour obtenir
-    une chaîne propre sans caractères de séparation superflus.
+    Supprime les informations inutiles du sommaire, ex : la pagination
+    Compresse les espaces/retours à la ligne pour obtenir un titre propre
     """
     cleaned = re.sub(r"\(\d+\s*pages?\)\s*Page\s*\d+", "", raw, flags=re.I)
     return re.sub(r"\s+", " ", cleaned).strip(" -—–\t\r\n")
@@ -22,8 +20,6 @@ def _clean_title(raw: str) -> str:
 
 def extract_title_pages(text: str) -> List[Dict[str, str]]:
     """
-    Parcourt le texte à la recherche des pages de titre des arrêtés.
-
     Lorsqu'un numéro d'arrêté est détecté, récupère le reste
     de la ligne et les lignes suivantes pour reconstruire un titre complet.
     Permet de compléter ou corriger les titres issus du sommaire.

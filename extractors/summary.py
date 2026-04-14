@@ -6,7 +6,7 @@ def clean_title(full_text: str, act_number: str, page_match) -> str:
     """
     Isole le titre de l'acte depuis la ligne de sommaire.
 
-    Extrait le texte entre le numéro d'acte et l'info de pagination
+    Extrait le texte entre le numéro d'acte et la pagination
     "(4 pages) Page 12" pour obtenir un titre propre.
     """
     title = full_text
@@ -19,11 +19,11 @@ def clean_title(full_text: str, act_number: str, page_match) -> str:
 
 def extract_summary(text: str) -> List[Dict[str, Optional[str]]]:
     """
-    Extrait le sommaire du RAA sous forme de liste de dictionnaires.
+    Extrait le sommaire du RAA sous forme de liste de dictionnaire
 
     Chaque entrée contient :
     - numéro complet de l'acte,
-    - titre (plus ou moins détaillé),
+    - titre,
     - nombre de pages,
     - page de début dans le recueil.
     """
@@ -32,21 +32,23 @@ def extract_summary(text: str) -> List[Dict[str, Optional[str]]]:
     buffer: List[str] = []
     current_act: Optional[Dict[str, Optional[str]]] = None
 
-    # Identifiant d'acte : "1-2024-05-20-00001" ou "2A-..."
+    # Identifiant d'acte : "1-2024-05-20-00001" ou "2A-2024-05-20-00001" ou "2B..." 
     act_id_pattern = re.compile(r"\b(\d{1,2}[AB]?|2[AB])-(\d{4}-\d{2}-\d{2}-\d{5})\b")
     # Pagination dans le sommaire : "(4 pages) Page 12"
     page_info_pattern = re.compile(r"\((\d+) pages?\).*?Page (\d+)", re.IGNORECASE)
 
+    # Parcours ligne par ligne pour repérer les actes et details de pagination
     i = 0
     while i < len(lines):
         line = lines[i].strip()
         match = act_id_pattern.search(line)
 
         if match:
-            # Finalisation de l'acte en cours si nécessaire
+            # Si on était déjà en train de traiter un acte, on finalise son extraction avant de passer au suivant
             if current_act and buffer:
                 full_text = " ".join(buffer).strip()
                 page_match = page_info_pattern.search(full_text)
+                # Si on trouve les infos de pagination, on nettoie le titre et on ajoute l'acte dans la liste
                 if page_match:
                     current_act["nb_pages"] = int(page_match.group(1))
                     current_act["page_debut"] = int(page_match.group(2))
@@ -66,7 +68,7 @@ def extract_summary(text: str) -> List[Dict[str, Optional[str]]]:
             buffer.append(line)
         i += 1
 
-    # Traitement du dernier acte en fin de boucle
+    # finalisation du dernier acte 
     if current_act and buffer:
         full_text = " ".join(buffer).strip()
         page_match = page_info_pattern.search(full_text)
