@@ -210,59 +210,121 @@ def extract_date_arrete(text: str) -> Optional[str]:
 
 
 def extract_auteur(text: str) -> Optional[str]:
-
     """
+    Extrait l'auteur de l'arrêté (préfet, sous-préfet, directeur, maire...).
 
-    Extrait l'auteur de l'arrete (prefet, sous-prefet, directeur, maire...).
-
-
-
-    On limite la recherche a l'entete du document pour eviter de recuperer des
-
-    occurrences parasite dans le corps des articles.
-
+    Recherche dans l'en-tête du document, avant le premier Vu/Considérant.
+    Le titre est coupé dès qu'on rencontre un mot parasite (Chevalier,
+    Officier, Direction, Service, Vu, Considérant...) ou un saut de ligne.
+    La casse est normalisée en title case pour gérer les en-têtes en MAJUSCULES.
     """
-
-    # Patterns plus larges pour attraper differents profils d'auteurs
-
-    auteur_patterns = [
-
-        r"(le\s+préf[eé]t\s+[^,\n]+)",
-
-        r"(la\s+préf[eè]te\s+[^,\n]+)",
-
-        r"(le\s+sous-préf[eé]t\s+[^,\n]+)",
-
-        r"(la\s+sous-préf[eè]te\s+[^,\n]+)",
-
-        r"(le\s+secrétaire\s+général\s+[^,\n]+)",
-
-        r"(la\s+secrétaire\s+générale\s+[^,\n]+)",
-
-        r"(le\s+directeur\s+[^,\n]+)",
-
-        r"(la\s+directrice\s+[^,\n]+)",
-
-        r"(le\s+maire\s+[^,\n]+)",
-
-    ]
-
-
-
-    # On limite la recherche au bloc avant le premier "Vu" ou "Considérant"
-    # pour éviter de capturer du texte dans les visas ou le dispositif.
-    stop = re.search(r"^\s*(?:Vu\b|Consid[eéèê]rant\b)", text, re.IGNORECASE | re.MULTILINE)
+    # Limite la recherche au bloc avant le premier Vu/Considérant
+    stop = re.search(r"(?:^|\n)\s*(?:Vu\b|Consid[eéèê]rant\b)", text, re.IGNORECASE)
     header = text[: stop.start()] if stop else text[:2000]
 
+    # Mots qui marquent la fin du titre d'auteur.
+    # Pas de \b gauche car l'OCR colle souvent ces mots au texte precedent
+    # (ex: "PROVENCEVU" ou "LOTChevalier"). On detecte donc une transition
+    # casse minuscule->majuscule OU un debut de mot.
+    stop_words = re.compile(
+        r"(?:\b|(?<=[a-zà-ÿ]))(chevalier|officier|commandeur|"
+        r"direction|directrice|directeur|service|bureau|cabinet|"
+        r"vu\b|consid[eéèê]rant|arr[êe]t[eé]|d[eé]cide|d[eé]cret|"
+        r"secr[eé]tariat)",
+        re.IGNORECASE,
+    )
+
+    auteur_patterns = [
+        r"(le\s+pr[eé]fet\s+(?:de|du|des|d'|de\s+la)\s+\S[^\n]*)",
+        r"(la\s+pr[eé]f[èe]te\s+(?:de|du|des|d'|de\s+la)\s+\S[^\n]*)",
+        r"(le\s+sous-pr[eé]fet\s+(?:de|du|des|d'|de\s+la)\s+\S[^\n]*)",
+        r"(la\s+sous-pr[eé]f[èe]te\s+(?:de|du|des|d'|de\s+la)\s+\S[^\n]*)",
+        r"(le\s+secr[eé]taire\s+g[eé]n[eé]ral\s+\S[^\n]*)",
+        r"(la\s+secr[eé]taire\s+g[eé]n[eé]rale\s+\S[^\n]*)",
+        r"(le\s+directeur\s+\S[^\n]*)",
+        r"(la\s+directrice\s+\S[^\n]*)",
+        r"(le\s+maire\s+\S[^\n]*)",
+        r"(le\s+pr[eé]fet\s+de\s+police[^\n]*)",
+    ]
+
+    # Mots courts a ne pas capitaliser en title case (articles et prepositions)
+    SMALL_WORDS = {"de", "du", "des", "la", "le", "les", "l", "d", "a", "au", "aux", "en", "et"}
+
+    def smart_title(s: str) -> str:
+        """Title case qui garde les articles/prepositions en minuscules."""
+        words = re.split(r"(\s+|-|')", s)
+        result = []
+        first = True
+        for w in words:
+            if not w or w.isspace() or w in "-'":
+                result.append(w)
+                continue
+            lw = w.lower()
+            if first or lw not in SMALL_WORDS:
+                # Capitalise le mot (le reste reste tel quel pour preserver les MAJUSCULES de noms propres courts)
+                result.append(lw[0].upper() + lw[1:] if len(lw) > 1 else lw.upper())
+                first = False
+            else:
+                result.append(lw)
+        return "".join(result)
+
+    def normalize(s: str) -> str:
+        # Coupe au premier mot parasite
+        m = stop_words.search(s)
+        if m and m.start() > 0:
+            s = s[: m.start()]
+        # Coupe sur code postal ou marqueurs d'adresse
+        m2 = re.search(r"\b(CS|BP|cedex|CEDEX)\b|\d{5}", s)
+        if m2:
+            s = s[: m2.start()]
+        s = s.strip(" \t,;:.-")
+        # Title case si majoritairement en MAJUSCULES
+        upper_ratio = sum(1 for c in s if c.isupper()) / max(1, sum(1 for c in s if c.isalpha()))
+        if upper_ratio > 0.5:
+            s = smart_title(s)
+        else:
+            # Normalise uniquement les mots isoles tout en majuscules (ex: LOT -> Lot)
+            s = re.sub(
+                r"\b([A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ]{3,})\b",
+                lambda m: m.group(1)[0] + m.group(1)[1:].lower(),
+                s,
+            )
+        return s
+
     for pattern in auteur_patterns:
-
         match = re.search(pattern, header, re.IGNORECASE)
-
         if match:
+            cand = normalize(match.group(1))
+            if cand and len(cand) > 8:
+                return cand
 
-            return match.group(1).strip()
-
-
+    # Tolérance OCR : formes collées type "esPREFETEDE L'AIN", "PREFET\nDES ARDENNES",
+    # "E 3PREFETEDE L'AIN". On détecte PREFET/PREFETE même soudé à du bruit, puis on
+    # capture le département qui suit et on reconstruit une chaîne propre.
+    ocr_glued = re.search(
+        r"PR[ÉE]FET(E)?\s*(?:DE|DES|DU|D')\s*L?['\s]*"
+        r"([A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ][A-ZÀÂÄÉÈÊËÏÎÔÖÙÛÜÇ\-\s']{2,40})",
+        header,
+    )
+    if ocr_glued:
+        feminin = ocr_glued.group(1) is not None
+        dept = ocr_glued.group(2)
+        # La capture peut ramasser un L isolé collé à "Libert(é)" (ex: "AINL" pour
+        # "AIN" + "Libert"). On retire la dernière lettre si elle est isolée.
+        dept = re.sub(r"\s+[A-Z]$", "", dept)
+        # L final = débris de "Libert(é)" soudé au nom du département
+        if len(dept) > 3 and dept.endswith("L"):
+            dept = dept[:-1]
+        dept = dept.strip(" \t-\n'")
+        if len(dept) >= 3:
+            # Choix de la préposition : "de l'" si commence par voyelle, sinon "de"/"des"
+            first = dept[0].upper()
+            prefixe = "La Préfète" if feminin else "Le Préfet"
+            if first in "AEIOUHÉÈÊ":
+                auteur = f"{prefixe} de l'{smart_title(dept)}"
+            else:
+                auteur = f"{prefixe} de {smart_title(dept)}"
+            return auteur
 
     return None
 
