@@ -84,23 +84,25 @@ def extract_visas(text: str) -> List[Dict[str, str]]:
  
 def extract_sur(text: str) -> Optional[str]:
     """
-    Extrait la phrase introductive "Sur ...".
- 
-    Cette phrase établit la transition entre les visas et le verbe principal.
-    Conserve uniquement le contenu après "Sur" et avant le verbe d'action.
+    Extrait la phrase introductive "Sur proposition/avis/rapport ...".
+
+    Tolérant au bruit OCR : "Sur" peut être collé au caractère précédent
+    (ex: ";Sur proposition") ou traverser un saut de ligne. On borne la
+    capture au verbe d'action suivant pour éviter d'avaler l'ARRÊTE.
     """
-    lines = text.split("\n")
- 
-    for line in lines:
-        line_clean = line.strip()
-        # .lower() permet de capturer "SUR " ou "Sur "
-        if line_clean.lower().startswith("sur "):
-            sur_line = line_clean[4:].strip()
-            # Troncature si le verbe apparaît sur la même ligne
-            sur_line = re.split(r"(?i)arr[êe]te|d[ée]cide", sur_line)[0].strip()
-            return sur_line.rstrip(":;")
- 
-    return None
+    pattern = re.compile(
+        r"(?:^|(?<=[;.\n]))\s*Sur\s+(?:la\s+|le\s+|l[’']\s*)?(proposition|avis|rapport)(.*?)"
+        r"(?=\b(?:ARR[ÊE]TE|D[ÉE]CIDE|ORDONNE|AUTORISE|CONSTATE|NOMME|APPROUVE)\b|\n\s*\n|$)",
+        re.IGNORECASE | re.DOTALL,
+    )
+    m = pattern.search(text)
+    if not m:
+        return None
+    content = (m.group(1) + m.group(2)).strip()
+    content = re.split(r"(?i)\bARR[ÊE]TE\b|\bD[ÉE]CIDE\b", content)[0]
+    # Coupe à la fin de la phrase (premier ; ou . suivi d'une majuscule ou fin)
+    content = re.split(r";|\n", content)[0].strip()
+    return content.rstrip(" :;,")
  
  
 def extract_verbe(text: str) -> Optional[str]:
