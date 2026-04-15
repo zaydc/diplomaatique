@@ -246,6 +246,20 @@ def extract_auteur(text: str) -> Optional[str]:
         r"(le\s+maire\s+\S[^\n]*)",
         r"(le\s+pr[eé]fet\s+de\s+police[^\n]*)",
     ]
+
+    # Patterns spécialisés essayés UNIQUEMENT si les patterns principaux et
+    # le fallback OCR préfet/préfète échouent — pour ne pas réattribuer des
+    # actes préfectoraux à un signataire délégué (directrice, comptable, etc.)
+    fallback_patterns = [
+        r"(le\s+garde\s+des\s+sceaux[^\n]*)",
+        r"(le\s+recteur\s+(?:de|du|des|d')\s*l?['\s]*\S[^\n]*)",
+        r"(le\s+pr[eé]sident\s+(?:de|du|des|d')\s*l?['\s]*\S[^\n]*)",
+        r"(le\s+chef\s+d'[eé]tablissement[^\n]*)",
+        r"(le\s+comptable(?:\s+(?:du|de|des|d'))?[^\n]*)",
+        r"(l'administrateur\s+(?:g[eé]n[eé]ral|de\s+l'[eé]tat)[^\n]*)",
+        # Civilité + Nom + fonction : "M. Xavier CEREZA, directeur départemental..."
+        r"((?:M\.|Mme|Monsieur|Madame)\s+[^\n,]{2,60},\s*(?:directeur|directrice|chef|responsable|comptable|administrateur|inspecteur)[^\n]*)",
+    ]
  
     # Mots courts a ne pas capitaliser en title case (articles et prepositions)
     SMALL_WORDS = {"de", "du", "des", "la", "le", "les", "l", "d", "a", "au", "aux", "en", "et"}
@@ -325,7 +339,16 @@ def extract_auteur(text: str) -> Optional[str]:
             else:
                 auteur = f"{prefixe} de {smart_title(dept)}"
             return auteur
- 
+
+    # Patterns spécialisés (comptable, recteur, administrateur, M./Mme + fonction...)
+    # Essayés en dernier recours pour ne pas voler la priorité aux patterns préfectoraux
+    for pattern in fallback_patterns:
+        match = re.search(pattern, header, re.IGNORECASE)
+        if match:
+            cand = normalize(match.group(1))
+            if cand and len(cand) > 8:
+                return cand
+
     return None
  
  
