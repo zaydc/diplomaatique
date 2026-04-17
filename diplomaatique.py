@@ -12,8 +12,11 @@ from extractors.actes import extract_actes
  
 # Mapping code département -> article contracté pour générer "préfecture de/du/de la/de l'"
 _PREFECTURE_ARTICLES = {
-    "01": "de l'", "02": "de l'", "03": "de l'",
-    "04": "des ", "05": "des ",
+    "01": "de l'", 
+    "02": "de l'", 
+    "03": "de l'",
+    "04": "des ", 
+    "05": "des ",
     "06": "des ",
     "07": "de l'",
     "08": "des ",
