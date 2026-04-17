@@ -200,6 +200,7 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: 
             "titre": (sum_entry.get("titre") if sum_entry else None) or (title_entry.get("titre") if title_entry else None) or _titre_depuis_corps(bloc_texte) or "",
             "numero": sum_entry.get("numero") if sum_entry else (numero or ""),
             "source": meta.get("source_pdf") or "",
+            "numeroPrefecture": f"préfecture n°{meta.get("prefecture_id", "")}",
             "numeroRAA": meta.get("numero_raa") or "",
             "dateRAA": meta.get("date_publication") or "",
             "origineRAA": origineRAA or "",
@@ -246,7 +247,7 @@ def diplomaatique(base_id: str, text: str, attrap_metadata: dict, out_dir_name: 
  
         # Réordonnancement des clés selon l'ordre canonique du schéma
         _KEY_ORDER = [
-            "id", "titre", "numero", "source", "numeroRAA", "dateRAA", "origineRAA",
+            "id", "titre", "numero", "source", "numeroPrefecture", "numeroRAA", "dateRAA", "origineRAA",
             "pageDebut", "pageFin", "nombrePages", "type",
             "dateArrete", "auteur", "service", "signataire", "lieu",
             "visas", "sur", "verbe", "considerant", "dispositif",
